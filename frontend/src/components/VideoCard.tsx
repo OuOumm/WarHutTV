@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, memo } from 'react';
 import { Link } from 'react-router-dom';
 import type { VideoItem, DoubanItem, BangumiItem } from '../types';
 import { processImageUrl, buildDoubanSrcSet, buildBangumiSrcSet, CARD_IMAGE_SIZES } from '../utils/image';
+import { normalizeTitle } from '../utils/title';
 import { favoritesStore, subscribeFavorites } from '../store/favorites';
 import { historyStore } from '../store/history';
 
@@ -221,13 +222,18 @@ const VideoCard = memo(({ video, douban, bangumi, from = 'vod', onDelete, showAc
 
   // ── Douban variant ──
   if (from === 'douban' && douban) {
-    const searchUrl = `/search?wd=${encodeURIComponent(douban.title.replace(/\s+/g, ''))}`;
+    // Douban sometimes returns placeholder records (`{}`) whose `title` is
+    // undefined; calling `.replace()` on it used to throw during render and
+    // blank the whole page. Record without a title are not renderable.
+    const title = normalizeTitle(douban.title);
+    if (!title) return null;
+    const searchUrl = `/search?wd=${encodeURIComponent(title)}`;
     return (
-      <CardBase to={searchUrl} poster={processImageUrl(douban.poster)} srcSet={buildDoubanSrcSet(douban.poster)} title={douban.title}
+      <CardBase to={searchUrl} poster={processImageUrl(douban.poster)} srcSet={buildDoubanSrcSet(douban.poster)} title={title}
         badge={douban.rate ? <Badge variant="highlight">{douban.rate}</Badge> : undefined}
         animate={animate} eager={eager}>
-        <h3 className="font-display text-[13px] text-white uppercase tracking-wider leading-tight mb-1.5 truncate drop-shadow-sm" title={douban.title}>
-          {douban.title}
+        <h3 className="font-display text-[13px] text-white uppercase tracking-wider leading-tight mb-1.5 truncate drop-shadow-sm" title={title}>
+          {title}
         </h3>
         {douban.year && (
           <span className="text-[11px] text-white/70 font-medium tracking-wide">{douban.year}</span>
@@ -238,10 +244,11 @@ const VideoCard = memo(({ video, douban, bangumi, from = 'vod', onDelete, showAc
 
   // ── Bangumi variant ──
   if (from === 'bangumi' && bangumi) {
-    const searchUrl = `/search?wd=${encodeURIComponent((bangumi.name_cn || bangumi.name).replace(/\s+/g, ''))}`;
+    const title = normalizeTitle(bangumi.name_cn || bangumi.name);
+    if (!title) return null;
+    const searchUrl = `/search?wd=${encodeURIComponent(title)}`;
     const poster = processImageUrl(bangumi.images?.large || bangumi.images?.common || bangumi.images?.medium || '');
     const srcSet = buildBangumiSrcSet(bangumi.images);
-    const title = bangumi.name_cn || bangumi.name;
     const rating = bangumi.rating?.score > 0 ? bangumi.rating.score.toFixed(1) : null;
     const year = bangumi?.air_date ? bangumi.air_date.split('-')[0] : null;
 

@@ -1,5 +1,6 @@
 import apiClient from './client';
 import { apiCacheStore } from '../store/apiCache';
+import { hasUsableTitle } from '../utils/title';
 import type { DoubanItem, DoubanResult } from '../types';
 
 interface DoubanCategoryItem {
@@ -48,6 +49,18 @@ interface DoubanRecommendResponse {
  * - 缓存从 localStorage 迁到 IndexedDB（Dexie），有统一 TTL 与清理入口，
  *   不会再无限占用 5MB 配额。
  */
+/**
+ * Drop upstream records that cannot be rendered or searched for.
+ *
+ * Douban mixes placeholder objects (`{}`) into its lists; those map to an item
+ * with no title, which the cards cannot label and the search link cannot use.
+ * Filtering here keeps them out of both the render tree and the IndexedDB
+ * cache, so a stale cache cannot reintroduce the crash.
+ */
+function usable(items: DoubanItem[]): DoubanItem[] {
+  return items.filter((item) => hasUsableTitle(item.title));
+}
+
 async function fetchDouban<TResponse>(
   cacheKey: string,
   path: string,
@@ -55,7 +68,12 @@ async function fetchDouban<TResponse>(
   mapItems: (data: TResponse) => DoubanItem[],
 ): Promise<DoubanResult> {
   const cached = await apiCacheStore.get<DoubanResult>('douban', cacheKey);
-  if (cached) return cached;
+  // Entries written by older versions may contain titleless records; re-check
+  // on read rather than trusting what was stored.
+  if (cached) {
+    const cleaned = usable(cached.list ?? []);
+    return cleaned.length === (cached.list ?? []).length ? cached : { ...cached, list: cleaned };
+  }
 
   try {
     const response = await apiClient.get<TResponse>(`/douban/${path}`, {
@@ -65,7 +83,7 @@ async function fetchDouban<TResponse>(
     const result: DoubanResult = {
       code: 200,
       message: 'ok',
-      list: mapItems(response.data),
+      list: usable(mapItems(response.data)),
     };
     await apiCacheStore.set('douban', cacheKey, result);
     return result;

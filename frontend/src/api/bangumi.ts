@@ -1,6 +1,17 @@
 import apiClient from './client';
 import { apiCacheStore } from '../store/apiCache';
+import { hasUsableTitle } from '../utils/title';
 import type { BangumiCalendarData } from '../types';
+
+/**
+ * Drop entries with neither a Chinese nor an original name.
+ *
+ * Same reason as the Douban mapping: a nameless entry has no label and no
+ * search term, and the card would fall over trying to build its link.
+ */
+function usable(bangumi: { name?: string; name_cn?: string }): boolean {
+  return hasUsableTitle(bangumi.name_cn || bangumi.name);
+}
 
 /**
  * Bangumi 日历由后端代理（含 12h 服务端缓存与上游回退），因此客户端超时必须
@@ -18,7 +29,7 @@ export async function getBangumiCalendar(): Promise<BangumiCalendarData[]> {
 
     const result = (response.data ?? []).map((item) => ({
       ...item,
-      items: (item.items ?? []).filter((bangumi) => bangumi.images),
+      items: (item.items ?? []).filter((bangumi) => bangumi.images && usable(bangumi)),
     }));
 
     await apiCacheStore.set('bangumi', 'calendar', result);

@@ -98,3 +98,46 @@ describe('VideoCard click-through overlay (regression: card clicks were swallowe
     }
   });
 });
+
+/**
+ * Regression: issue #1.
+ *
+ * The Douban lists occasionally contain placeholder objects (`{}`) — 2 out of
+ * 20 in the reported case. Its `title` is `undefined`, and the card called
+ * `.replace()` on it while building the search link, which threw during render
+ * and replaced the whole page with the error boundary.
+ *
+ * A record without a title must be skipped, not crash the grid.
+ */
+describe('VideoCard with malformed upstream records (issue #1)', () => {
+  const placeholder = { id: '', title: undefined, poster: undefined, rate: '', year: '' } as unknown as DoubanItem;
+
+  it('skips a Douban placeholder instead of throwing', () => {
+    expect(() => render(<MemoryRouter><VideoCard douban={placeholder} from="douban" /></MemoryRouter>)).not.toThrow();
+    const { container } = render(<MemoryRouter><VideoCard douban={placeholder} from="douban" /></MemoryRouter>);
+    expect(container.querySelector('.card-base')).toBeNull();
+  });
+
+  it('still renders the healthy cards around a placeholder', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <VideoCard douban={placeholder} from="douban" />
+        <VideoCard douban={douban} from="douban" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('空枪')).toBeTruthy();
+    // Exactly one card survived: the placeholder produced nothing.
+    expect(container.querySelectorAll('.card-base')).toHaveLength(1);
+  });
+
+  it('skips a Bangumi record with neither name nor name_cn', () => {
+    const nameless = { id: 1, name: '', name_cn: '' } as never;
+    const { container } = render(<MemoryRouter><VideoCard bangumi={nameless} from="bangumi" /></MemoryRouter>);
+    expect(container.querySelector('.card-base')).toBeNull();
+  });
+
+  it('builds the search link from a normalised title', () => {
+    const { link } = renderCard(<VideoCard douban={{ ...douban, title: ' 繁花 ' }} from="douban" />);
+    expect(link.getAttribute('href')).toBe(`/search?wd=${encodeURIComponent('繁花')}`);
+  });
+});
