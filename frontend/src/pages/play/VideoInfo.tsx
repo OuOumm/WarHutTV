@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { VideoDetail } from '../../types';
 import type { SourceItem } from './types';
 import { cleanVodContent } from '../../utils/text';
@@ -12,7 +13,9 @@ interface VideoInfoProps {
   onToggleFavorite: () => Promise<void>;
 }
 
-export function VideoInfo({
+// memo：视频信息（标题 / 简介 / 收藏按钮）与播放进度无关，
+// 用浅比较避免 currentTime 每 500ms 的 tick 触发无意义重绘。
+export const VideoInfo = memo(function VideoInfo({
   currentDetail,
   currentSource,
   isFavorite,
@@ -75,4 +78,4 @@ export function VideoInfo({
       </div>
     </div>
   );
-}
+});

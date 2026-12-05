@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../store/auth';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useDropdownPresence } from '../hooks/useDropdownPresence';
 
 interface Settings {
   /** Which third-party CDN rewrites 豆瓣 poster URLs. API data goes through our backend. */
@@ -47,6 +48,10 @@ export default function UserMenu() {
   const { settings, update } = useSettings();
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Keep the menu mounted through its exit animation so it shrinks back into
+  // the trigger instead of vanishing (see useDropdownPresence).
+  const { mounted, visible } = useDropdownPresence(showDropdown);
+
   // Trap focus inside the menu; Esc closes it.
   const menuTrapRef = useFocusTrap<HTMLDivElement>(
     showDropdown,
@@ -70,19 +75,21 @@ export default function UserMenu() {
         aria-haspopup="menu"
         aria-expanded={showDropdown}
         aria-label="用户菜单"
-        className="w-10 h-10 p-2 rounded-full flex items-center justify-center text-muted hover:text-primary hover:bg-primary-glow transition-all duration-200"
+        className="touch-target relative w-10 h-10 p-2 rounded-full flex items-center justify-center text-muted hover:text-primary hover:bg-primary-glow transition-all duration-200"
       >
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
         </svg>
       </button>
 
-      {showDropdown && (
+      {mounted && (
         <div
           ref={menuTrapRef}
           role="menu"
           aria-label="用户菜单"
-          className="absolute right-0 top-full mt-2 w-56 glass-panel rounded-xl shadow-2xl overflow-hidden z-[100] animate-in fade-in slide-in-from-top-2 duration-200"
+          className={`absolute right-0 top-full mt-2 w-56 glass-panel rounded-xl shadow-2xl overflow-hidden z-[100] origin-top-right ${
+            visible ? 'dropdown-in' : 'dropdown-out pointer-events-none'
+          }`}
         >
           <div className="px-4 py-3 space-y-3">
             <div>
@@ -108,7 +115,7 @@ export default function UserMenu() {
               </div>
               <button
                 onClick={() => update({ defaultAggregate: !settings.defaultAggregate })}
-                className={`relative w-9 h-5 rounded-full transition-all duration-200 flex-shrink-0 ${
+                className={`touch-target relative w-9 h-5 rounded-full transition-all duration-200 flex-shrink-0 active:scale-95 ${
                   settings.defaultAggregate
                     ? 'bg-primary shadow-sm shadow-primary/20'
                     : 'bg-white/10 hover:bg-white/20'

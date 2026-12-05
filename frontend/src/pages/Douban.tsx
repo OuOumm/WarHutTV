@@ -79,10 +79,10 @@ const Selector = ({
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
 
-  useLayoutEffect(() => {
+  // 计算滑动指示器相对容器的位置；窗口或容器尺寸变化后需要重新计算
+  const updateIndicator = useCallback(() => {
     const btn = btnRefs.current[activeIndex];
     if (!btn) return;
-    // Get offset relative to the container
     const container = btn.parentElement as HTMLElement;
     if (!container) return;
     const cRect = container.getBoundingClientRect();
@@ -92,6 +92,18 @@ const Selector = ({
       width: bRect.width,
     });
   }, [activeIndex]);
+
+  useLayoutEffect(() => {
+    // 选中项变化时立即定位一次
+    updateIndicator();
+
+    // 容器尺寸变化（如窗口缩放、字体加载）时重新定位，避免指示器错位
+    const container = btnRefs.current[activeIndex]?.parentElement;
+    if (!container) return;
+    const observer = new ResizeObserver(() => updateIndicator());
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeIndex, updateIndicator]);
 
   return (
     <div className="relative inline-flex items-center bg-surface rounded-lg p-1">
@@ -108,6 +120,7 @@ const Selector = ({
           key={opt.value}
           ref={(el) => { btnRefs.current[i] = el; }}
           onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
           className={`relative z-10 px-3 py-1.5 text-sm rounded-md transition-colors whitespace-nowrap ${
             value === opt.value
               ? 'text-primary font-medium'
@@ -130,6 +143,8 @@ export default function DoubanPage() {
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  // 独立的加载失败状态：失败时保留 hasMore 以便重试，不与"已加载全部"混淆
+  const [loadError, setLoadError] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadingRef = useRef<HTMLDivElement>(null);
 
@@ -161,6 +176,7 @@ export default function DoubanPage() {
     setPage(0);
     setData([]);
     setHasMore(true);
+    setLoadError(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
 
@@ -187,6 +203,7 @@ export default function DoubanPage() {
     // 动漫"每日放送"模式不走分页网络请求，由日历数据驱动，单独处理
     if (type === 'anime' && primarySelection === '每日放送') {
       setLoading(true);
+      setLoadError(false);
       try {
         const calendar = bangumiData.length > 0 ? bangumiData : await getBangumiCalendar();
         const weekdayData = calendar.find((item) => item.weekday.en === selectedWeekday);
@@ -200,8 +217,11 @@ export default function DoubanPage() {
         }));
         setData(list);
         setHasMore(false); // 每日放送不分页
-      } catch {
+      } catch (err) {
+        console.error(err);
         setData([]);
+        // 每日放送没有下一页，但日历请求失败同样给重试入口
+        setLoadError(true);
       } finally {
         setLoading(false);
         setLoadingMore(false);
@@ -241,12 +261,16 @@ export default function DoubanPage() {
           setData((prev) => reset ? result.list : [...prev, ...result.list]);
         }
         setHasMore(result.list.length > 0);
+        // 请求成功即清除错误（包括真正的"没有更多数据"）
+        setLoadError(false);
       } else {
         setHasMore(false);
+        setLoadError(false);
       }
     } catch (err) {
       console.error(err);
-      setHasMore(false);
+      // 网络/接口失败：保留 hasMore 让重试按钮可用，标记失败状态
+      setLoadError(true);
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -291,6 +315,7 @@ export default function DoubanPage() {
     setPage(0);
     setData([]);
     setHasMore(true);
+    setLoadError(false);
   };
 
   const handleSecondaryChange = (v: string) => {
@@ -298,6 +323,13 @@ export default function DoubanPage() {
     setPage(0);
     setData([]);
     setHasMore(true);
+    setLoadError(false);
+  };
+
+  // 加载失败后重新请求当前页（不递增页码，保留已有数据）
+  const retryLoad = () => {
+    setLoadError(false);
+    loadData(page, page === 0);
   };
 
   // 固定卡片宽、自动填充列数（最少 2 列），首屏内卡片用 eager 加载
@@ -381,8 +413,22 @@ export default function DoubanPage() {
           </div>
         )}
 
+        {/* 加载失败：单独展示重试入口，不伪装成"已加载全部" */}
+        {loadError && !loading && !loadingMore && (
+          <div className="text-center py-8">
+            <p className="text-muted mb-3">{data.length > 0 ? '加载更多失败' : '加载失败'}</p>
+            <button
+              type="button"
+              onClick={retryLoad}
+              className="px-4 py-2 rounded-lg bg-surface text-primary hover:text-text transition-colors"
+            >
+              加载失败，点击重试
+            </button>
+          </div>
+        )}
+
         {/* Load more */}
-        {hasMore && !loading && (
+        {hasMore && !loadError && !loading && (
           <div ref={loadingRef} className={loadingMore ? 'flex justify-center mt-12 py-8' : 'h-px'}>
             {loadingMore && (
               <div className="flex items-center gap-2">
@@ -393,7 +439,7 @@ export default function DoubanPage() {
           </div>
         )}
 
-        {!hasMore && !loading && (
+        {!hasMore && !loadError && !loading && (
           <div className="text-center text-muted py-8">
             {data.length > 0 ? '已加载全部内容' : '暂无相关内容'}
           </div>

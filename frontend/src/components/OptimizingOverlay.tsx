@@ -1,8 +1,11 @@
 import type { SourceItem } from '../pages/play/types';
 
 // 优选动画组件
-export const OptimizingOverlay = ({ sources }: {
+export const OptimizingOverlay = ({ sources, onStop }: {
   sources: SourceItem[];
+  /** Optional interrupt hook — when provided, a "停止优选" button appears so
+   *  the user is never locked behind a long-running operation (Apple §3). */
+  onStop?: () => void;
 }) => {
   const tested = sources.filter(s => s.status === 'done' || s.status === 'error').length;
   const total = sources.length;
@@ -72,6 +75,16 @@ export const OptimizingOverlay = ({ sources }: {
             <span>{total - tested} 剩余</span>
           </div>
         </div>
+
+        {/* 可中断出口：与 SearchingOverlay 的「停止搜索」行为一致 */}
+        {onStop && (
+          <button
+            onClick={onStop}
+            className="touch-target relative px-4 py-1.5 text-xs rounded-lg border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
+          >
+            停止优选
+          </button>
+        )}
 
         {/* 源列表预览 */}
         <div className="flex flex-wrap justify-center gap-1.5 max-w-[280px]">

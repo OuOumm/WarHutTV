@@ -44,6 +44,8 @@ export function useDetailLoader(deps: PlayControllerDeps, startOptimize: (title:
         payload: {
           loading: false,
           isOptimizing: false,
+          optimizeComplete: true,
+          searchProgress: null,
           detail: {
             vod_id: id || '',
             vod_name: '播放源不存在',
@@ -66,7 +68,17 @@ export function useDetailLoader(deps: PlayControllerDeps, startOptimize: (title:
       }
 
       const detailList = data?.list || [];
-      if (detailList.length === 0) return;
+      if (detailList.length === 0) {
+        // The enter-dispatch set isOptimizing:true / optimizeComplete:false.
+        // Returning without clearing them leaves Play.tsx stuck behind the
+        // OptimizingOverlay ("已完成 0/0 个源") with no stop button. Clear all
+        // in-flight state so the "未找到视频" empty state can render.
+        dispatch({
+          type: 'patch',
+          payload: { loading: false, isOptimizing: false, optimizeComplete: true, searchProgress: null },
+        });
+        return;
+      }
 
       const videoDetail = detailList[0];
       const epList: Episode[] = videoDetail.vod_play_url ? parseEpisodes(videoDetail.vod_play_url) : [];

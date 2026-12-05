@@ -18,9 +18,15 @@ const Announcement = ({ content, siteName, onDismiss }: AnnouncementProps) => {
 
   const handleDismiss = useCallback(() => {
     setIsExiting(true);
+    // Match the delay to the actual visual transition. Under prefers-reduced-
+    // motion the global CSS zeroes durations to ~0ms, so waiting the full 400ms
+    // would keep the scrim/body-lock alive long after the dialog vanished —
+    // feedback and causality drift apart (§13/§14). Read the media query here.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const delay = reduced ? 0 : EXIT_ANIMATION_MS;
     // Keep a handle so an unmount (route change, logout) can cancel the timer —
     // otherwise it fires after the component is gone and calls a stale onDismiss.
-    exitTimerRef.current = setTimeout(onDismiss, EXIT_ANIMATION_MS);
+    exitTimerRef.current = setTimeout(onDismiss, delay);
   }, [onDismiss]);
 
   // Dialog semantics: trap focus, close on Esc, restore focus on close.

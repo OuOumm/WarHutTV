@@ -13,23 +13,30 @@ import type { PlayControllerDeps } from './playContext';
 export function useSourceSwitch(
   deps: PlayControllerDeps,
   streamSearch: (wd: string) => Promise<SearchSiteData[]>,
+  // 手动换源时作废旧优选任务：旧任务的异步 fallback 不得覆盖用户刚点的源。
+  invalidateOptimize?: () => void,
 ) {
   const { dispatch, stateRef, setCurrentTime, toast } = deps;
+  // 把异步回调里用到的 deps 字段提前解构成局部量，避免 exhaustive-deps
+  // 因为 deps.xxx 形式而产生「缺失依赖」告警（ref 本身身份稳定）。
+  const { switchRequestId, progressFlushRef, episodesPerPage, site, id } = deps;
 
   const handleSourceSwitch = useCallback(
     async (sourceKey: string) => {
       const currentSource = stateRef.current.currentSource;
       if (sourceKey === currentSource) return;
-      // Persist the old source's live position before resume lookup reads it.
-      // This await is the write-before-read barrier that prevents a source switch
-      // from observing stale history and incorrectly resuming at 0:00.
-      await deps.progressFlushRef.current?.();
-      const requestId = ++deps.switchRequestId.current;
-      // Only flip the switching flag here. `currentSource` is owned by
-      // `applySource` and must NOT be rewritten until the new source is
-      // actually loaded — otherwise a failed switch would desync the UI
-      // (shown source ≠ actually playing source).
+      const requestId = ++switchRequestId.current;
+      // 换源先作废在途优选：旧源的异步续播（fallback）不得覆盖这次手动切换。
+      invalidateOptimize?.();
+      // 立即给出视觉反馈（spinner / 高亮）。放在 await 之前，消除点按死感。
+      // `currentSource` 仍由 applySource 独占：只有新源真正加载完才改写，
+      // 失败时不会让「显示的源」与「实际播放的源」脱节。
       dispatch({ type: 'patch', payload: { sourceSwitching: true, switchStartsFromZero: false } });
+      // 持久化旧源实时进度后再查续播点：这是写前读屏障，
+      // 防止换源读到过期历史而错误地从 0:00 续播。保留为屏障，但排在反馈之后。
+      await progressFlushRef.current?.();
+      // flush 期间用户可能又点了别的源：旧请求到此为止，不继续查源/写回。
+      if (requestId !== switchRequestId.current) return;
       try {
         let siteData: SearchSiteData | undefined;
         const searchDataCache = stateRef.current.searchDataCache;
@@ -38,7 +45,7 @@ export function useSourceSwitch(
         }
         if (!siteData) {
           const freshData = await streamSearch(stateRef.current.detail?.vod_name || '');
-          if (requestId !== deps.switchRequestId.current) return;
+          if (requestId !== switchRequestId.current) return;
           if (freshData) {
             dispatch({ type: 'patch', payload: { searchDataCache: freshData } });
             siteData = freshData.find((item) => item.site_key === sourceKey);
@@ -49,22 +56,22 @@ export function useSourceSwitch(
           return;
         }
         const filteredList = filterYellowItems(siteData.list);
-        if (requestId !== deps.switchRequestId.current) return;
+        if (requestId !== switchRequestId.current) return;
         if (filteredList.length === 0) {
           toast('该播放源内容不可用', 'error');
           return;
         }
         const item = filteredList[0];
         const newDetail = await getCachedDetail(sourceKey, item.vod_id);
-        if (requestId !== deps.switchRequestId.current) return;
+        if (requestId !== switchRequestId.current) return;
         if (!newDetail) {
           toast('无法加载该播放源详情', 'error');
           return;
         }
         const epList = newDetail.vod_play_url ? parseEpisodes(newDetail.vod_play_url) : [];
-        const resumeEp = await applyResumeProgress(setCurrentTime, toast, deps.site, deps.id, epList);
+        const resumeEp = await applyResumeProgress(setCurrentTime, toast, site, id, epList);
         const url = epList.length > 0 ? await getPlayableUrl(resumeEp?.url || epList[0].url) : '';
-        if (requestId !== deps.switchRequestId.current) return;
+        if (requestId !== switchRequestId.current) return;
         dispatch({
           type: 'applySource',
           source: {
@@ -76,19 +83,19 @@ export function useSourceSwitch(
           },
           activeTab: 'episodes',
         });
-        dispatch({ type: 'patch', payload: { episodePage: episodePageIndex(epList, resumeEp, deps.episodesPerPage) } });
+        dispatch({ type: 'patch', payload: { episodePage: episodePageIndex(epList, resumeEp, episodesPerPage) } });
       } catch (err) {
         console.error('切换源失败:', err);
         toast('切换源失败', 'error');
       } finally {
         // Only the latest switch request is allowed to clear the flag, so a
         // stale (superseded) request can never flicker the UI back to idle.
-        if (requestId === deps.switchRequestId.current) {
+        if (requestId === switchRequestId.current) {
           dispatch({ type: 'patch', payload: { sourceSwitching: false } });
         }
       }
     },
-    [dispatch, streamSearch, setCurrentTime, toast, stateRef, deps.switchRequestId],
+    [dispatch, streamSearch, setCurrentTime, toast, stateRef, switchRequestId, progressFlushRef, episodesPerPage, site, id, invalidateOptimize],
   );
 
   return { handleSourceSwitch };

@@ -25,11 +25,13 @@ interface SiteSearchResult {
 
 // Local Toggle component — eliminates duplicated toggle switch markup
 const Toggle = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) => (
-  <label className="flex items-center gap-2 cursor-pointer select-none group">
+  // touch-target 让整个 label 在触屏上拥有 44px 命中区；焦点环画在可视轨道上，
+  // 因为 sr-only 的 input 被裁成 1px，全局 outline 几乎看不见。
+  <label className="touch-target relative flex items-center gap-2 cursor-pointer select-none group">
     <span className="text-sm text-muted group-hover:text-text transition-colors">{label}</span>
     <div className="relative">
       <input type="checkbox" className="sr-only peer" checked={checked} onChange={onChange} />
-      <div className="w-9 h-5 bg-surface rounded-full peer-checked:bg-primary transition-colors" />
+      <div className="w-9 h-5 bg-surface rounded-full transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface" />
       <div className="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4 shadow-sm" />
     </div>
   </label>
@@ -138,7 +140,7 @@ const SearchResultHeader = ({
           type="button"
           onClick={() => onSourceChange('')}
           aria-pressed={activeSource === ''}
-          className={`px-2.5 py-1 rounded-full text-xs transition-colors border ${
+          className={`touch-target relative px-2.5 py-1 rounded-full text-xs transition-colors border ${
             activeSource === ''
               ? 'bg-primary text-deep border-primary font-medium'
               : 'bg-glass text-muted border-glass-border hover:text-text'
@@ -152,7 +154,7 @@ const SearchResultHeader = ({
             type="button"
             onClick={() => onSourceChange(source)}
             aria-pressed={activeSource === source}
-            className={`px-2.5 py-1 rounded-full text-xs transition-colors border max-w-[12rem] truncate ${
+            className={`touch-target relative px-2.5 py-1 rounded-full text-xs transition-colors border max-w-[12rem] truncate ${
               activeSource === source
                 ? 'bg-primary text-deep border-primary font-medium'
                 : 'bg-glass text-muted border-glass-border hover:text-text'

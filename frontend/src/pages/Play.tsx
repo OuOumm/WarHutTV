@@ -38,7 +38,35 @@ const Play = () => {
   }
 
   if (!controller.detail && !controller.isOptimizing) {
-    return <div className="text-center text-muted py-8">未找到视频</div>;
+    // 加载失败态也要保留与成功态一致的返回导航，避免用户只能靠浏览器后退。
+    return (
+      <div className="flex flex-col items-center py-8 px-3 sm:px-5 lg:px-8">
+        <div className="py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button
+            type="button"
+            onClick={handleBack}
+            aria-label={searchKeyword ? '返回搜索结果' : '返回首页'}
+            title={searchKeyword ? '返回搜索结果' : '返回首页'}
+            className="shrink-0 w-9 h-9 -ml-1 flex items-center justify-center rounded-full text-muted hover:text-primary hover:bg-primary-glow transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 className="text-xl font-semibold text-text">未找到视频</h1>
+        </div>
+        <p className="mt-4 text-sm text-muted text-center">
+          该片源暂时不可用，可能已被移除或链接失效。
+        </p>
+        <button
+          type="button"
+          onClick={handleBack}
+          className="mt-4 px-4 py-2 rounded-lg text-sm font-medium bg-primary text-deep hover:bg-primary-glow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {searchKeyword ? '返回搜索结果' : '返回首页'}
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -79,6 +107,7 @@ const Play = () => {
             onEnded={controller.handleNextEpisode}
             onError={handlePlayerError}
             hasNext={controller.hasNextEpisode}
+            onStopOptimize={controller.stopOptimize}
           />
 
           <SourcePanel

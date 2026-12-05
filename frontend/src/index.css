@@ -31,6 +31,32 @@
 }
 
 @layer utilities {
+  /* Apple §10/§16: keep the visual glyph small but guarantee a 44x44pt hit
+     target on touch devices. The pseudo-element expands the clickable area
+     without affecting layout or the element's painted size. */
+  /* NOTE: do NOT set `position` here. Several targets are already `absolute`
+     (sidebar toggle) or `relative` (capsule); a blanket `position: relative`
+     from this utility would override the sidebar's `absolute` and displace it.
+     Each target is positioned by its own classes; the ::after anchors to that.
+     Static buttons (theme/user/search) add `relative` individually. */
+  .touch-target::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  /* Only expand the hit area on touch devices. On pointer-fine desktops the
+     enlarged pseudo-element can overlap adjacent sticky chrome (e.g. the
+     sidebar toggle under the top bar) and steal hover/clicks. */
+  @media (hover: hover) and (pointer: fine) {
+    .touch-target::after { display: none; }
+  }
+
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -63,6 +89,19 @@ body {
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Apple §15: let variable system faces adjust glyph shape by size. Harmless
+     for static faces, and it keeps Inter/Segoe optical tuning where available. */
+  font-optical-sizing: auto;
+}
+
+/* Apple §15 / Dynamic Type: a fluid display utility that scales with the
+   viewport and the user's root font size instead of a fixed px. Opt-in — the
+   existing px-based type scale stays untouched to avoid a site-wide reflow. */
+@utility text-display {
+  font-size: clamp(1.75rem, 4vw + 0.5rem, 3rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
 }
 
 /* ==================== ELASTIC ANIMATION SYSTEM ==================== */
@@ -225,6 +264,29 @@ html[data-theme="rose-velvet"] .orb-b { width: 200px; height: 200px; background:
   100% { transform: translate(45%, 30%) scale(1); opacity: 0.4; }
 }
 .orb-c { display: none; }
+
+/* ==================================================================
+   BACKGROUND LAYERS ARE STATIC BY DESIGN
+   ------------------------------------------------------------------
+   Apple's fluid-interface guidance is explicit: avoid full-viewport
+   moving backgrounds and slow looping oscillations. The orbs and the
+   body::before glow were exactly that — 6–13s infinite opacity/scale
+   loops across the whole viewport.
+
+   It was also a real cost, not just a principle: the glass sidebar
+   floats over these layers, so every animated frame forced a full
+   re-blur of the sidebar (see the blur-budget note in Sidebar.tsx).
+
+   The static radial gradients already read as a tasteful backdrop, so
+   the infinite loops are removed everywhere — not only on mobile, where
+   they were previously disabled. `prefers-reduced-motion` below remains
+   as a second line of defence for every other animation.
+   ================================================================== */
+body::before,
+body::after,
+.orb {
+  animation: none !important;
+}
 
 /* ==================================================================
    THEME TEXTURES — body::after (每个主题独立指纹)
@@ -530,6 +592,18 @@ html[data-accent-effect="petal"] .card-base:hover {
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* The home tab panels stay mounted and swap via `hidden` (display:none).
+   Browsers REPLAY CSS animations when an element goes display:none -> shown,
+   so entering a tab used to re-fire the whole entrance (contentFadeIn plus
+   every cardEntrance, ~88 animations on a populated home). After the first
+   entrance completes we add `.entrance-done` to the panel, which disables
+   those two entrance animations for good. Hover transitions/shine are NOT
+   affected — they are transitions / a different keyframe, left untouched. */
+.entrance-done > .content-fade-in,
+.entrance-done .card-entrance {
+  animation: none !important;
+}
+
 /* Search / Optimize overlay scan-line animations (Play.tsx) */
 @keyframes scan-line {
   0% { transform: translateX(-100%); }
@@ -558,17 +632,34 @@ html[data-accent-effect="petal"] .card-base:hover {
 .animate-radar-sweep { animation: radar-sweep 2s linear infinite; }
 
 /* ==================== TYPOGRAPHY ==================== */
-html[data-theme="cinema-gold"] { letter-spacing: 0.02em; }
-html[data-theme="cinema-gold"] h1,
-html[data-theme="cinema-gold"] h2,
-html[data-theme="cinema-gold"] h3 { letter-spacing: 0.08em; }
+/* Apple §15: typography must NOT be coupled to colour themes. The old rules
+   here rewrote letter-spacing / line-height / italic per theme, so switching a
+   palette caused unexpected tracking and leading jumps, and applied one fixed
+   tracking to h1/h2/h3 alike (size-specific tracking forbids that). Typography
+   is now theme-independent and defined by size-tier utilities below. */
 
-html[data-theme="emerald-night"] { line-height: 1.8; }
-html[data-theme="emerald-night"] p { line-height: 1.8; }
-
-html[data-theme="rose-velvet"] h1,
-html[data-theme="rose-velvet"] h2,
-html[data-theme="rose-velvet"] h3 { font-style: italic; letter-spacing: 0.04em; }
+@utility text-title {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+@utility text-body-copy {
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+/* Apple §15: small meta text wants slight positive tracking; card titles are
+   short display labels that want tighter tracking. Centralize the recurring
+   text-[11px]/[13px] + tracking combos so the value is chosen once. */
+@utility text-meta {
+  font-size: 0.6875rem; /* 11px */
+  letter-spacing: 0.025em;
+  line-height: 1.4;
+}
+@utility text-card-title {
+  font-size: 0.8125rem; /* 13px */
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+}
 
 /* ==================== GLASS MORPHISM ==================== */
 .glass-panel {
@@ -586,6 +677,17 @@ html[data-theme="arctic-ice"] .glass-panel {
   backdrop-filter: blur(24px) saturate(1.8);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   background: rgba(12, 18, 34, 0.5);
+}
+
+/* ==================== NAV CHROME (shared material) ==================== */
+/* Apple §12/§16: both the desktop sidebar and the mobile tab bar are the same
+   conceptual surface — persistent navigation chrome — so they should read as
+   the same material. MobileNav used opaque bg-card/95 (no blur) while Sidebar
+   used the glass treatment; unify on one token so hierarchy stays predictable. */
+.nav-chrome {
+  background: var(--color-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ==================== FOCUS VISIBILITY (A11Y) ==================== */
@@ -617,6 +719,13 @@ button {
 button:active {
   transform: scale(0.96);
 }
+/* Apple §1: navigation links render as <a>, so they never picked up the
+   button:active press feedback — tapping a nav item gave zero down-state.
+   Extend the same instant press response to actionable anchors. */
+a[href]:active {
+  transform: scale(0.97);
+  transition-duration: 0.05s;
+}
 
 /* ==================== SCROLLBAR ==================== */
 html[data-theme="emerald-night"] *:not(.scrollbar-hide) {
@@ -625,6 +734,19 @@ html[data-theme="emerald-night"] *:not(.scrollbar-hide) {
 }
 * { -ms-overflow-style: none; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
+
+/* ==================== THEME SWAP TRANSITION ==================== */
+/* Added to <html> for ~280ms by applyTheme(theme, true) while the user picks a
+   new palette. CSS variables flip instantly, so without this the whole page is
+   a hard brightness jump (deep crimson -> icy blue). Animate the concrete
+   properties that consume those variables instead. Scoped to html (not *) so
+   only inherited/global surfaces ease; a permanent transition on every element
+   would be a jank source. Removed right after the swap; the global
+   prefers-reduced-motion override below zeroes it for motion-sensitive users. */
+html.theme-transitioning,
+html.theme-transitioning body {
+  transition: background-color 280ms ease, color 280ms ease, border-color 280ms ease;
+}
 
 /* ==================== REDUCED MOTION ==================== */
 /* Universal override — covers EVERYTHING, including the keyframes that
@@ -640,6 +762,55 @@ html[data-theme="emerald-night"] *:not(.scrollbar-hide) {
   }
 }
 
+/* ==================== PLAY AFFORDANCE (TOUCH vs POINTER) ==================== */
+/* Apple §16: design for the full range of devices. The play overlay used
+   `sm:group-hover:*`, so on touch-only tablets / touch laptops at >=sm (which
+   have no hover) the button stayed at scale(0) forever — unreachable. Default
+   to ALWAYS VISIBLE, and only hide-until-hover on devices that actually report
+   hover capability. The ring pulse is decoration; keep it hidden on touch. */
+.play-overlay { opacity: 1; }
+.play-overlay .play-button { transform: scale(1); }
+.play-overlay .play-ring { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .play-overlay { opacity: 0; }
+  .group:hover .play-overlay { opacity: 1; }
+  .play-overlay .play-button { transform: scale(0); }
+  .group:hover .play-overlay .play-button { transform: scale(1); }
+  .group:hover .play-overlay .play-ring { opacity: 0; }
+}
+
+/* ==================== ACCESSIBILITY: TRANSPARENCY / CONTRAST ==================== */
+/* Apple §14: respond to all three independent accessibility signals, not just
+   reduced-motion. Reduced-transparency users get frostier/solid surfaces so
+   text stays legible; high-contrast users get near-solid backgrounds with a
+   defined border instead of a barely-there alpha tint. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel,
+  .backdrop-blur-md,
+  .backdrop-blur-xl,
+  .bg-glass {
+    background: var(--color-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body::before,
+  body::after,
+  .orb { opacity: 0.15 !important; }
+}
+@media (prefers-contrast: more) {
+  .glass-panel,
+  .bg-glass {
+    background: var(--color-deep) !important;
+    border-color: var(--color-text) !important;
+  }
+  .text-muted { color: var(--color-text) !important; }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 3px solid var(--color-primary) !important;
+    outline-offset: 2px !important;
+  }
+}
+
 /* ==================== ANIMATION PAUSE (perf) ==================== */
 /* Toggled by JS on document.visibilitychange — pauses the always-on
    background layers when the tab is hidden so they stop burning GPU/CPU
@@ -650,17 +821,35 @@ html.anim-paused .orb {
   animation-play-state: paused !important;
 }
 
+/* ==================== DROPDOWN / POPOVER PRESENCE ==================== */
+/* Menus and dropdowns used to carry `animate-in fade-in slide-in-from-top-2`
+   (tailwindcss-animate). That plugin is not installed, and Tailwind v4 does
+   not ship those utilities, so none of them ever compiled — the popovers had
+   no enter motion at all and, being conditionally rendered, no exit motion
+   either. These plain-CSS keyframes give both halves a real, symmetric path:
+   a popover grows out of its trigger and shrinks back into it.
+
+   Pair with `useDropdownPresence` (keeps the node mounted through the exit)
+   and a `transform-origin` utility anchored to the trigger — e.g.
+   `origin-top-right` for a right-aligned menu, `origin-top` for a full-width
+   dropdown — so the scale originates where the user clicked, not at centre. */
+@keyframes dropdownIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dropdownOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateY(-6px) scale(0.97); }
+}
+.dropdown-in  { animation: dropdownIn 180ms var(--ease-out-expo) both; }
+.dropdown-out { animation: dropdownOut 140ms cubic-bezier(0.4, 0, 1, 1) both; }
+
 /* ==================== MOBILE ==================== */
 @media (max-width: 767px) {
   html, body { -ms-overflow-style: none; scrollbar-width: none; }
   html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
-
-  /* Background decoration is the biggest perf tax on phones — disable the
-     always-on glow/texture/orb animations entirely on small screens.
-     The static gradients still render a tasteful backdrop at zero cost. */
-  body::before, body::after, .orb {
-    animation: none !important;
-  }
+  /* Background layers are already static on every viewport (see the
+     global rule above); nothing extra to disable here on phones. */
 }
 
 /* ==================== LOGIN PAGE ANIMATIONS ==================== */

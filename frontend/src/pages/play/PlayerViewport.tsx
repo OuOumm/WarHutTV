@@ -15,6 +15,8 @@ interface PlayerViewportProps extends PlayerViewportState {
   startFromZero?: boolean;
   /** Reported when the current stream fails unrecoverably. */
   onError?: (message: string) => void;
+  /** Interrupt a long-running source optimization. */
+  onStopOptimize?: () => void;
 }
 
 export function PlayerViewport({
@@ -33,12 +35,13 @@ export function PlayerViewport({
   hasNext,
   startFromZero,
   onError,
+  onStopOptimize,
 }: PlayerViewportProps) {
   return (
     <div className="md:col-span-3 h-full">
       <div className="relative w-full h-[300px] lg:h-full bg-black rounded-xl overflow-hidden ring-1 ring-white/10 shadow-2xl">
         {searchProgress && <SearchingOverlay searchProgress={searchProgress} />}
-        {isOptimizing && !searchProgress && <OptimizingOverlay sources={sources} />}
+        {isOptimizing && !searchProgress && <OptimizingOverlay sources={sources} onStop={onStopOptimize} />}
 
         {playUrl && optimizeComplete ? (
           <Suspense fallback={<div className="w-full h-full flex items-center justify-center text-muted">加载播放器...</div>}>

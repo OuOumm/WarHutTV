@@ -14,12 +14,20 @@ import { useConfig } from '../store/config';
 import type { DoubanItem, DoubanResult, BangumiCalendarData, VideoItem } from '../types';
 import type { Favorite, WatchHistory } from '../store/db';
 
-// Section with scroll reveal
-const Section = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => {
+// Section with scroll reveal. `immediate` skips the IntersectionObserver for
+// panels that begin hidden (display:none): an observer attached while hidden
+// never fires, so when the panel is shown the section would stay invisible
+// forever. Favorites uses this because both tabs now stay mounted.
+const Section = ({ children, className = '', immediate = false }: {
+  children: React.ReactNode;
+  className?: string;
+  immediate?: boolean;
+}) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(immediate);
 
   useEffect(() => {
+    if (immediate) return;
     const el = ref.current;
     if (!el) return;
     const observer = new IntersectionObserver(
@@ -28,7 +36,7 @@ const Section = ({ children, className = '' }: { children: React.ReactNode; clas
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [immediate]);
 
   return (
     <div
@@ -91,20 +99,25 @@ const Home = () => {
   const [continueWatching, setContinueWatching] = useState<WatchHistory[]>([]);
   const [favoriteItems, setFavoriteItems] = useState<Favorite[]>([]);
   const [loading, setLoading] = useState(true);
+  // Distinguish "genuinely empty" from "all sources failed" — a network outage
+  // must not be dressed up as the friendly welcome empty state (§13 error feedback).
+  const [loadFailed, setLoadFailed] = useState(false);
+  // After the first entrance animation finishes, mark the panels so subsequent
+  // tab switches (display:none -> shown) don't replay ~88 card/section entrance
+  // animations — a major source of toggle lag that worsened with every switch.
+  const [entranceDone, setEntranceDone] = useState(false);
   const { siteName } = useConfig();
+
+  useEffect(() => {
+    if (loading) return;
+    const timer = setTimeout(() => setEntranceDone(true), 800);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     void loadCachedData();
     void refreshData();
   }, []);
-
-  useEffect(() => {
-    if (activeTab === 'favorites') {
-      favoritesStore.getAll().then(setFavoriteItems).catch(() => {
-        // Keep the existing favorites list if IndexedDB is unavailable.
-      });
-    }
-  }, [activeTab]);
 
   /**
    * Paint from the persisted API cache before the network round-trips finish.
@@ -166,6 +179,20 @@ const Home = () => {
     if (showRes.status === 'fulfilled' && showRes.value.code === 200) setHotVariety(showRes.value.list);
     if (varietyRes.length) setBangumiData(varietyRes);
 
+    // If every remote source failed on a cold start (no cached titles to fall
+    // back on), surface an error state instead of the welcome empty state.
+    const allFailed = [movieRes, tvRes, showRes].every(
+      (r) => r.status === 'rejected' || (r.status === 'fulfilled' && r.value.code !== 200),
+    );
+    // Cache may already have populated content via loadCachedData; read the
+    // persisted cache directly rather than the stale state snapshot in this
+    // mount-time closure.
+    const cachedOk = await Promise.all([
+      apiCacheStore.get<DoubanResult>('douban', 'cat:movie:热门:全部:20:0'),
+      apiCacheStore.get<DoubanResult>('douban', 'cat:tv:tv:tv:20:0'),
+    ]).then(([a, b]) => !!a?.list?.length || !!b?.list?.length).catch(() => false);
+    setLoadFailed(allFailed && !cachedOk);
+
     // Local reads run in parallel with the network work above and don't gate
     // the first paint.
     void historyStore.getRecent(20).then(setContinueWatching).catch(() => {});
@@ -183,17 +210,37 @@ const Home = () => {
     return todayData?.items || [];
   }, [bangumiData]);
 
-  // 使用 useCallback 缓存清空历史记录的函数
-  const handleClearHistory = useCallback(async () => {
-    await historyStore.clear();
-    setContinueWatching([]);
+  // Two-step destructive confirm (§16 Agency/Forgiveness). The first click arms
+  // the button ("确认清空？") and a timer disarms it after 5s; only a second
+  // click within that window clears. No data is touched until confirmation.
+  const [confirmClear, setConfirmClear] = useState<'history' | 'favorites' | null>(null);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const armClear = useCallback((which: 'history' | 'favorites') => {
+    setConfirmClear(which);
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    confirmTimer.current = setTimeout(() => setConfirmClear(null), 5000);
   }, []);
 
-  // 使用 useCallback 缓存清空收藏的函数
+  useEffect(() => () => {
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+  }, []);
+
+  const handleClearHistory = useCallback(async () => {
+    if (confirmClear !== 'history') { armClear('history'); return; }
+    await historyStore.clear();
+    setContinueWatching([]);
+    setConfirmClear(null);
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+  }, [confirmClear, armClear]);
+
   const handleClearFavorites = useCallback(async () => {
+    if (confirmClear !== 'favorites') { armClear('favorites'); return; }
     await favoritesStore.clear();
     setFavoriteItems([]);
-  }, []);
+    setConfirmClear(null);
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+  }, [confirmClear, armClear]);
 
   // Stable handlers passed straight to VideoCard's `onDelete` (typed
   // (video) => void) so the card's memo isn't broken by a fresh inline
@@ -218,8 +265,14 @@ const Home = () => {
       {/* Landmark h1 for document outline + screen readers (visually hidden).
           The page otherwise jumped straight to <h2> section headers. */}
       <h1 className="sr-only">{siteName}</h1>
-      {activeTab === 'home' ? (
-          loading ? (
+      {/* Both panels stay mounted. The old conditional (`activeTab === 'home' ?
+          … : …`) destroyed/rebuilt 1500+ DOM nodes on every toggle, replayed
+          every Section observer and card entrance animation, and re-read the
+          favorites IndexedDB table — the source of the toggle lag that grew
+          worse with repeated switches. CSS `hidden` (display:none) swaps
+          instantly with no remount, no animation replay, no re-query. */}
+      <div hidden={activeTab !== 'home'} className={entranceDone ? 'entrance-done' : ''}>
+        {loading ? (
             <div className="space-y-8">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i}>
@@ -245,7 +298,11 @@ const Home = () => {
                       <ClockIcon />
                       继续观看
                     </h2>
-                    <button onClick={handleClearHistory} className="text-sm text-muted hover:text-primary transition-colors">清空</button>
+                    <button
+                      onClick={handleClearHistory}
+                      aria-label={confirmClear === 'history' ? '确认清空观看历史' : '清空观看历史'}
+                      className={`touch-target text-sm transition-colors ${confirmClear === 'history' ? 'text-red-500 font-medium' : 'text-muted hover:text-primary'}`}
+                    >{confirmClear === 'history' ? '确认清空？' : '清空'}</button>
                   </div>
                   <ScrollableRow>
                     {continueWatching.map((item, i) => (
@@ -306,7 +363,22 @@ const Home = () => {
                 </Section>
               )}
 
-              {!loading && hotMovies.length === 0 && hotTvShows.length === 0 && (
+              {!loading && loadFailed && (
+                <div className="text-center text-muted py-20">
+                  <div className="w-16 h-16 rounded-full bg-surface mx-auto mb-4 flex items-center justify-center">
+                    <svg className="w-8 h-8 text-primary/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </div>
+                  <p className="text-lg text-text/80">内容加载失败</p>
+                  <p className="mt-2 text-sm">网络似乎有问题，请稍后重试</p>
+                  <button
+                    onClick={() => { setLoadFailed(false); void refreshData(); }}
+                    className="touch-target mt-4 px-5 py-2 rounded-lg bg-primary text-deep text-sm font-medium hover:opacity-90"
+                  >重试</button>
+                </div>
+              )}
+              {!loading && !loadFailed && hotMovies.length === 0 && hotTvShows.length === 0 && (
                 <div className="text-center text-muted py-20">
                   <div className="w-16 h-16 rounded-full bg-surface mx-auto mb-4 flex items-center justify-center">
                     <svg className="w-8 h-8 text-primary/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -318,13 +390,19 @@ const Home = () => {
                 </div>
               )}
             </div>
-          )
-        ) : (
-          <Section>
+          )}
+      </div>
+
+      <div hidden={activeTab !== 'favorites'} className={entranceDone ? 'entrance-done' : ''}>
+          <Section immediate>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-xl font-bold text-text">我的收藏</h2>
               {favoriteItems.length > 0 && (
-                <button onClick={handleClearFavorites} className="text-sm text-muted hover:text-primary transition-colors">清空</button>
+                <button
+                  onClick={handleClearFavorites}
+                  aria-label={confirmClear === 'favorites' ? '确认清空收藏' : '清空收藏'}
+                  className={`touch-target text-sm transition-colors ${confirmClear === 'favorites' ? 'text-red-500 font-medium' : 'text-muted hover:text-primary'}`}
+                >{confirmClear === 'favorites' ? '确认清空？' : '清空'}</button>
               )}
             </div>
             {favoriteItems.length === 0 ? (
@@ -347,7 +425,7 @@ const Home = () => {
               </VideoGrid>
             )}
           </Section>
-        )}
+      </div>
     </PageContainer>
   );
 };

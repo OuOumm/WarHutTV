@@ -5,6 +5,7 @@ import {
   readSearchHistory,
   removeSearchHistory,
 } from '../store/searchHistory';
+import { useDropdownPresence } from '../hooks/useDropdownPresence';
 
 const SearchBar = () => {
   const [searchParams] = useSearchParams();
@@ -60,6 +61,8 @@ const SearchBar = () => {
   };
 
   const showHistory = focused && history.length > 0;
+  // Play a symmetric enter/exit instead of popping in and out instantly.
+  const { mounted, visible } = useDropdownPresence(showHistory);
 
   return (
     <form onSubmit={handleSubmit} className="flex gap-2 w-full max-w-xl" role="search">
@@ -91,12 +94,14 @@ const SearchBar = () => {
           }}
         />
 
-        {showHistory && (
+        {mounted && (
           <div
             id="search-history"
             role="listbox"
             aria-label="最近搜索"
-            className="absolute left-0 right-0 top-full mt-2 z-50 glass-panel rounded-xl shadow-2xl overflow-hidden py-1"
+            className={`absolute left-0 right-0 top-full mt-2 z-50 glass-panel rounded-xl shadow-2xl overflow-hidden py-1 origin-top ${
+              visible ? 'dropdown-in' : 'dropdown-out pointer-events-none'
+            }`}
           >
             <div className="flex items-center justify-between px-3 py-1.5">
               <span className="text-[11px] tracking-wider uppercase text-muted">最近搜索</span>

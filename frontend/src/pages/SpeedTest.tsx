@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import axios from 'axios';
 import apiClient from '../api/client';
 import PageContainer from '../components/PageContainer';
 
@@ -64,17 +65,14 @@ const TestButton = ({
 }) => (
   <button
     onClick={onClick}
-    disabled={testing}
-    className="px-5 py-2.5 bg-primary hover:bg-primary-dim text-deep rounded-xl transition-all duration-200 font-medium shadow-sm hover:shadow-md hover:shadow-primary/20 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed"
+    // 测试期间按钮改为可点击的"取消测速"，不再 disabled
+    className={`px-5 py-2.5 rounded-xl transition-all duration-200 font-medium shadow-sm active:scale-[0.97] ${
+      testing
+        ? 'bg-red-500 hover:bg-red-600 text-white'
+        : 'bg-primary hover:bg-primary-dim text-deep hover:shadow-md hover:shadow-primary/20'
+    }`}
   >
-    {testing ? (
-      <span className="flex items-center gap-2">
-        <SpinnerIcon />
-        测速中...
-      </span>
-    ) : (
-      '开始测速'
-    )}
+    {testing ? '取消测速' : '开始测速'}
   </button>
 );
 
@@ -112,6 +110,13 @@ const SpeedTest = () => {
   const [results, setResults] = useState<SpeedResult[]>([]);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
+  // 用 AbortController 管理测速请求，支持中途取消
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    // 组件卸载时中断仍在进行的测速，避免卸载后更新状态
+    return () => controllerRef.current?.abort();
+  }, []);
 
   const counts = useMemo(
     () =>
@@ -128,7 +133,23 @@ const SpeedTest = () => {
 
   const showSummary = !testing && results.length > 0;
 
+  // 取消测速：中断请求并恢复状态；取消不算错误，不展示错误提示
+  const cancelTest = () => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setTesting(false);
+    setError('');
+  };
+
   const testAllSites = async () => {
+    // 测试进行中再次点击即为取消
+    if (testing) {
+      cancelTest();
+      return;
+    }
+
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setTesting(true);
     setResults([]);
     setError('');
@@ -137,12 +158,20 @@ const SpeedTest = () => {
       // The backend probes every configured source in parallel (bounded) and
       // returns measured latency, so the numbers shown are real round-trips
       // instead of the HTML-download time the old /api/search call produced.
+      // 透传 signal，使取消操作能真正中断底层请求。
       const res = await apiClient.get<{ results: PingResult[] }>('/sites/ping', {
         timeout: 60000,
+        signal: controller.signal,
       });
+      // 请求返回后若已被取消（例如响应竞态），直接忽略结果
+      if (controller.signal.aborted) return;
       const rows = res.data.results ?? [];
       setResults(rows.map((r) => ({ ...r, status: r.ok ? 'success' : 'error' })));
     } catch (err) {
+      // 主动取消会抛 CanceledError，静默处理，不当成错误提示
+      if (axios.isCancel(err) || (err instanceof Error && err.name === 'CanceledError')) {
+        return;
+      }
       // 401 is handled globally by the api client; anything else is worth
       // showing instead of silently leaving an empty table.
       const message =
@@ -150,7 +179,11 @@ const SpeedTest = () => {
       setError(message);
       console.error('测速失败:', err);
     } finally {
-      setTesting(false);
+      // 只有当前 controller 仍是本次请求时才复位，避免取消后旧请求干扰新测试
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setTesting(false);
+      }
     }
   };
 

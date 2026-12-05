@@ -15,7 +15,7 @@ export function CapsuleSwitch({ options, active, onChange, className }: CapsuleS
         {/* Sliding indicator — CSS-only positioning via percentages.
             No JS measurement, immune to ancestor CSS transforms (e.g. scale-90 on mobile). */}
         <div
-          className="absolute top-0.5 rounded-full transition-all motion-reduce:transition-none duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-sm"
+          className="absolute top-0.5 rounded-full transition-all motion-reduce:transition-none duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm"
           style={{
             width: `calc(${100 / count}% - 4px)`,
             height: 'calc(100% - 4px)',
@@ -32,7 +32,7 @@ export function CapsuleSwitch({ options, active, onChange, className }: CapsuleS
             <button
               key={option.value}
               onClick={() => onChange(option.value)}
-              className={`flex-1 relative z-10 px-5 py-2.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-200 select-none ${
+              className={`touch-target flex-1 relative z-10 px-5 py-2.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-200 select-none ${
                 isActive
                   ? 'text-white'
                   : 'text-muted hover:text-text hover:bg-white/[0.06]'

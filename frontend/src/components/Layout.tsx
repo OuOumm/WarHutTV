@@ -72,7 +72,8 @@ const Layout = memo(({ children }: LayoutProps) => {
         <div className="flex items-center justify-between h-14 px-3">
           <button
             onClick={handleSearchClick}
-            className="w-9 h-9 flex items-center justify-center rounded-full text-muted hover:text-primary hover:bg-primary-glow transition-all duration-200"
+            aria-label="搜索影片"
+            className="touch-target relative w-9 h-9 flex items-center justify-center rounded-full text-muted hover:text-primary hover:bg-primary-glow transition-all duration-200"
           >
             <SearchIcon />
           </button>

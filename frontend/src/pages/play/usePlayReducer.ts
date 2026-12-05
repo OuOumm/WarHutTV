@@ -21,6 +21,8 @@ export interface PlayState {
   isFavorite: boolean;
   loading: boolean;
   sourceSwitching: boolean;
+  /** 切集进行中：点击分集后同步置 true，URL 就绪或失败后复位。可选以兼容既有测试夹具。 */
+  episodeSwitching?: boolean;
   activeTab: 'episodes' | 'sources';
   sources: SourceItem[];
   currentSource: string;
@@ -73,6 +75,7 @@ const initialState: PlayState = {
   isFavorite: false,
   loading: true,
   sourceSwitching: false,
+  episodeSwitching: false,
   activeTab: 'episodes',
   sources: [],
   currentSource: '',

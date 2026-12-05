@@ -155,7 +155,7 @@ const ScrollableRow = memo(({ children, scrollDistance = 800 }: ScrollableRowPro
       {showLeft && (
         <button 
           onClick={() => scroll('left')} 
-          className={`hidden sm:flex absolute left-2 top-[40%] -translate-y-1/2 z-[8] w-10 h-10 rounded-full glass-panel items-center justify-center transition-all duration-200 hover:scale-110 hover:border-primary/30 ${
+          className={`touch-target hidden sm:flex absolute left-2 top-[40%] -translate-y-1/2 z-[8] w-10 h-10 rounded-full glass-panel items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 hover:border-primary/30 ${
             isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         >
@@ -169,7 +169,7 @@ const ScrollableRow = memo(({ children, scrollDistance = 800 }: ScrollableRowPro
       {showRight && (
         <button 
           onClick={() => scroll('right')} 
-          className={`hidden sm:flex absolute right-2 top-[40%] -translate-y-1/2 z-[8] w-10 h-10 rounded-full glass-panel items-center justify-center transition-all duration-200 hover:scale-110 hover:border-primary/30 ${
+          className={`touch-target hidden sm:flex absolute right-2 top-[40%] -translate-y-1/2 z-[8] w-10 h-10 rounded-full glass-panel items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 hover:border-primary/30 ${
             isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         >

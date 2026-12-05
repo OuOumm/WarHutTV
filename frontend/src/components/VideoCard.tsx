@@ -37,10 +37,10 @@ const PlayOverlay = memo(() => (
   // This is a purely decorative hover affordance. It shares `z-[3]` with the
   // overlay <Link> but renders later in the DOM, so without pointer-events-none
   // it sits on top of the link and swallows every click on the card.
-  <div className="hidden sm:flex absolute inset-0 items-center justify-center z-[3] opacity-0 sm:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+  <div className="hidden sm:flex play-overlay absolute inset-0 items-center justify-center z-[3] opacity-0 transition-opacity duration-300 pointer-events-none">
     <div className="relative">
-      <div className="absolute inset-0 w-16 h-16 -m-2 rounded-full border-2 border-primary/30 scale-0 sm:group-hover:scale-100 sm:group-hover:opacity-0 transition-all duration-700 ease-out" />
-      <div className="w-12 h-12 rounded-full bg-primary/90 backdrop-blur-sm flex items-center justify-center shadow-lg shadow-primary/25 scale-0 sm:group-hover:scale-100 transition-transform duration-300"
+      <div className="absolute inset-0 w-16 h-16 -m-2 rounded-full border-2 border-primary/30 scale-100 opacity-0 transition-all duration-700 ease-out play-ring" />
+      <div className="w-12 h-12 rounded-full bg-primary/90 backdrop-blur-sm flex items-center justify-center shadow-lg shadow-primary/25 scale-100 transition-transform duration-300 play-button"
         style={{ transitionTimingFunction: 'var(--ease-elastic)' }}>
         <svg className="w-5 h-5 text-deep ml-0.5" fill="currentColor" viewBox="0 0 24 24">
           <polygon points="6 3 20 12 6 21 6 3"/>
@@ -232,11 +232,11 @@ const VideoCard = memo(({ video, douban, bangumi, from = 'vod', onDelete, showAc
       <CardBase to={searchUrl} poster={processImageUrl(douban.poster)} srcSet={buildDoubanSrcSet(douban.poster)} title={title}
         badge={douban.rate ? <Badge variant="highlight">{douban.rate}</Badge> : undefined}
         animate={animate} eager={eager}>
-        <h3 className="font-display text-[13px] text-white uppercase tracking-wider leading-tight mb-1.5 truncate drop-shadow-sm" title={title}>
+        <h3 className="font-display text-card-title text-white uppercase mb-1.5 truncate drop-shadow-sm" title={title}>
           {title}
         </h3>
         {douban.year && (
-          <span className="text-[11px] text-white/70 font-medium tracking-wide">{douban.year}</span>
+          <span className="text-meta text-white/70 font-medium">{douban.year}</span>
         )}
       </CardBase>
     );
@@ -256,10 +256,10 @@ const VideoCard = memo(({ video, douban, bangumi, from = 'vod', onDelete, showAc
       <CardBase to={searchUrl} poster={poster} srcSet={srcSet} title={title}
         badge={rating ? <Badge variant="highlight">{rating}</Badge> : undefined}
         animate={animate} eager={eager}>
-        <h3 className="font-display text-[13px] text-white uppercase tracking-wider leading-tight mb-1.5 truncate drop-shadow-sm" title={title}>
+        <h3 className="font-display text-card-title text-white uppercase mb-1.5 truncate drop-shadow-sm" title={title}>
           {title}
         </h3>
-        {year && <span className="text-[11px] text-white/70 font-medium tracking-wide">{year}</span>}
+        {year && <span className="text-meta text-white/70 font-medium">{year}</span>}
       </CardBase>
     );
   }
@@ -293,11 +293,11 @@ const VideoCard = memo(({ video, douban, bangumi, from = 'vod', onDelete, showAc
             </ActionButton>
           </>
         ) : undefined}>
-        <h3 className="font-display text-[13px] text-white uppercase tracking-wider leading-tight mb-1.5 truncate drop-shadow-sm" title={video.vod_name}>
+        <h3 className="font-display text-card-title text-white uppercase mb-1.5 truncate drop-shadow-sm" title={video.vod_name}>
           {video.vod_name}
         </h3>
         {metaParts.length > 0 && (
-          <span className="text-[11px] text-white/70 font-medium tracking-wide">{metaParts.join(' · ')}</span>
+          <span className="text-meta text-white/70 font-medium">{metaParts.join(' · ')}</span>
         )}
       </CardBase>
     );

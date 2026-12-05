@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { themes, getCurrentTheme, saveTheme, applyTheme, type Theme } from '../store/theme';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useDropdownPresence } from '../hooks/useDropdownPresence';
 
 // 主题预览色块 - 展示每个主题的独特氛围
 const ThemePreview = ({ theme, isActive }: { theme: Theme; isActive: boolean }) => {
@@ -47,14 +48,26 @@ export default function ThemeSwitcher() {
   const [currentTheme, setCurrentTheme] = useState<Theme>(getCurrentTheme);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Keep the menu mounted through its exit animation so it shrinks back into
+  // the trigger instead of vanishing (see useDropdownPresence).
+  const { mounted, visible } = useDropdownPresence(isOpen);
+
   // Trap focus + Esc-to-close while the theme menu is open.
   const themeTrapRef = useFocusTrap<HTMLDivElement>(
     isOpen,
     useCallback(() => setIsOpen(false), []),
   );
 
+  // Apply the theme when local state changes. Skip the very first run (the App
+  // bootstrap already applied the saved theme without animation); subsequent
+  // user-driven changes ease the palette via applyTheme(theme, true).
+  const skipInitialApply = useRef(true);
   useEffect(() => {
-    applyTheme(currentTheme);
+    if (skipInitialApply.current) {
+      skipInitialApply.current = false;
+      return;
+    }
+    applyTheme(currentTheme, true);
   }, [currentTheme]);
 
   useEffect(() => {
@@ -81,7 +94,7 @@ export default function ThemeSwitcher() {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="切换主题"
-        className="w-10 h-10 p-2 rounded-full flex items-center justify-center text-muted hover:bg-primary-glow hover:text-primary transition-all duration-200"
+        className="touch-target relative w-10 h-10 p-2 rounded-full flex items-center justify-center text-muted hover:bg-primary-glow hover:text-primary transition-all duration-200"
         title="切换主题"
       >
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -89,12 +102,14 @@ export default function ThemeSwitcher() {
         </svg>
       </button>
 
-      {isOpen && (
+      {mounted && (
         <div
           ref={themeTrapRef}
           role="menu"
           aria-label="主题风格"
-          className="absolute right-0 top-full mt-2 w-72 glass-panel rounded-xl shadow-2xl overflow-hidden z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
+          className={`absolute right-0 top-full mt-2 w-72 glass-panel rounded-xl shadow-2xl overflow-hidden z-[100] origin-top-right ${
+            visible ? 'dropdown-in' : 'dropdown-out pointer-events-none'
+          }`}>
           <div className="px-4 py-3 border-b border-glass-border">
             <span className="text-sm font-semibold text-text tracking-wide">主题风格</span>
           </div>

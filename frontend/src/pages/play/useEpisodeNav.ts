@@ -18,23 +18,42 @@ export function useEpisodeNav(deps: PlayControllerDeps) {
   const handleEpisodeClick = useCallback(
     (ep: Episode) => {
       const requestId = ++deps.playRequestId.current;
-      // 切集：新集从 0:00 开始。把 currentEpisode + currentTime + playUrl +
-      // switchStartsFromZero 合并到**同一次** dispatch，避免在 playUrl 就绪前
-      // currentEpisode 已变成新集、而视频仍停在上一集进度时，进度回写把旧集进度
-      // 误写成新集的续播点。switchStartsFromZero=true 告知 Player 本次换源是「切集」，
-      // 不要回退到上一集的 video.currentTime。
+      // 同步派发：标题与分集高亮立即切到目标集，并点亮 episodeSwitching 反馈，
+      // 消除等待 getPlayableUrl 期间的「点了没反应」空窗。
+      // 此时不碰 playUrl/currentTime：旧视频继续播放，URL 就绪后一次性切换。
+      dispatch({
+        type: 'patch',
+        payload: { currentEpisode: ep, episodeSwitching: true },
+      });
+      // URL 就绪后应用：currentTime + playUrl + switchStartsFromZero 合并到同一次
+      // dispatch，并顺手清掉 episodeSwitching。switchStartsFromZero=true 告知 Player
+      // 本次是「切集」而非换源，不要回退到上一集的 video.currentTime。
       const apply = (url: string) => {
         if (requestId !== deps.playRequestId.current) return;
         dispatch({
           type: 'patch',
-          payload: { currentEpisode: ep, currentTime: 0, playUrl: url, switchStartsFromZero: true },
+          payload: {
+            currentEpisode: ep,
+            currentTime: 0,
+            playUrl: url,
+            switchStartsFromZero: true,
+            episodeSwitching: false,
+          },
         });
+      };
+      const fail = (err: unknown) => {
+        console.warn('Play: failed to resolve episode URL', err);
+        // 只有最新请求才负责复位；过期失败的点击不得清掉新请求的 loading。
+        if (requestId !== deps.playRequestId.current) return;
+        toast('切换分集失败，请重试', 'error');
+        dispatch({ type: 'patch', payload: { episodeSwitching: false } });
       };
       if (!ep.url) {
         toast('该分集缺少播放地址，可能上游数据异常', 'error');
+        dispatch({ type: 'patch', payload: { episodeSwitching: false } });
         return;
       }
-      getPlayableUrl(ep.url).then(apply);
+      getPlayableUrl(ep.url).then(apply, fail);
     },
     [dispatch, toast, deps.playRequestId],
   );

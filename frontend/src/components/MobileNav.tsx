@@ -66,7 +66,7 @@ const MobileNav = () => {
 
   return (
       <nav
-        className="md:hidden fixed left-0 right-0 z-[600] border-t border-glass-border/50 bg-card/95"
+        className="nav-chrome md:hidden fixed left-0 right-0 z-[600] border-t border-glass-border/50"
         style={{ bottom: 0, paddingBottom: 'env(safe-area-inset-bottom)' }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}

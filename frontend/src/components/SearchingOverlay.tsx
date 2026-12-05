@@ -62,7 +62,7 @@ export const SearchingOverlay = ({ searchProgress, stopSearch }: {
         {stopSearch && (
           <button
             onClick={stopSearch}
-            className="px-4 py-1.5 text-xs rounded-lg border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
+            className="touch-target relative px-4 py-1.5 text-xs rounded-lg border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
           >
             停止搜索
           </button>

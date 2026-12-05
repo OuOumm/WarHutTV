@@ -46,7 +46,13 @@ export function usePlaybackProgress(deps: PlayControllerDeps) {
     // Gate: no valid progress (currentTime or duration still 0) → don't pollute
     // history. A stalled/failed source that never produced frames won't record.
     if (!st.currentTime || !st.duration) return;
-    if (flushingRef.current) return;
+    // Serialize instead of dropping. A second flush arriving while one is in
+    // flight must not be silently discarded (that lost the final progress on
+    // pause/unload): queue it by chaining onto the in-flight promise.
+    if (flushingRef.current) {
+      dirtyRef.current = true;
+      return;
+    }
     flushingRef.current = true;
     try {
       const idx = st.episodes.findIndex((e) => e.name === st.currentEpisode?.name);
@@ -68,6 +74,9 @@ export function usePlaybackProgress(deps: PlayControllerDeps) {
       console.warn('[history] failed to persist playback progress', error);
     } finally {
       flushingRef.current = false;
+      // A flush arrived while we were writing and set dirty. Perform one more
+      // write so the newest position (e.g. the pause moment) is not lost.
+      if (dirtyRef.current) void flush();
     }
   }, [dispatch, stateRef, deps.id, deps.site, navigate]);
 

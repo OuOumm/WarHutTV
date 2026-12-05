@@ -69,8 +69,8 @@ export function usePlayController() {
     progressFlushRef,
   };
 
-  const { streamSearch, startOptimize } = useSourceSearch(deps);
-  const { handleSourceSwitch } = useSourceSwitch(deps, streamSearch);
+  const { streamSearch, startOptimize, invalidateOptimize } = useSourceSearch(deps);
+  const { handleSourceSwitch } = useSourceSwitch(deps, streamSearch, invalidateOptimize);
   const { handleEpisodeClick, handleNextEpisode } = useEpisodeNav(deps);
   const { tick, flush, clearInvalidHistory } = usePlaybackProgress(deps);
   const { toggleFavorite } = useFavoriteToggle(deps);
@@ -84,19 +84,28 @@ export function usePlayController() {
     progressFlushRef.current = flush;
   }, [flush]);
 
-  // Scroll the active source into view when the selection or list changes.
+  // 仅当「当前源 key」或「源列表 key 集合」变化时才考虑滚动。
+  // sources 每次测速状态更新都会生成新数组，直接作依赖会让并发测速反复滚动，
+  // 抢走用户手动滚动的位置；用稳定的 key 串做依赖即可消除这类噪声。
+  const sourceKeys = useMemo(() => state.sources.map((s) => s.key).join(','), [state.sources]);
   useEffect(() => {
-    if (!sourceListRef.current) return;
-    const active = sourceListRef.current.querySelector('[data-active="true"]');
+    const container = sourceListRef.current;
+    if (!container) return;
+    const active = container.querySelector('[data-active="true"]');
     if (!active) return;
 
-    const container = sourceListRef.current;
+    // 只有当前源元素确实不在可视区内才滚动；已在视野内时绝不打扰用户。
     const elRect = active.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
+    const above = elRect.top < containerRect.top;
+    const below = elRect.bottom > containerRect.bottom;
+    if (!above && !below) return;
+
     const offset =
       elRect.top - containerRect.top - containerRect.height / 2 + elRect.height / 2;
-    container.scrollBy({ top: offset, behavior: 'smooth' });
-  }, [state.currentSource, state.sources]);
+    // 用 auto 而非 smooth：即时定位，不与用户滚动手势竞争动画。
+    container.scrollBy({ top: offset, behavior: 'auto' });
+  }, [state.currentSource, sourceKeys]);
 
   useEffect(() => {
     if (site && id) {
@@ -131,6 +140,29 @@ export function usePlayController() {
     return () => { cancelled = true; };
   }, [vodName, state.currentEpisode]);
 
+  // 稳定回调身份：Play.tsx 里 SourcePanel/VideoInfo 用 React.memo 包裹，
+  // currentTime 每 500ms 的 dispatch 不应让 50 个分集按钮跟着重绘。
+  const setActiveTab = useCallback(
+    (tab: 'episodes' | 'sources') => dispatch({ type: 'patch', payload: { activeTab: tab } }),
+    [dispatch],
+  );
+  const setEpisodePage = useCallback(
+    (page: number) => dispatch({ type: 'patch', payload: { episodePage: page } }),
+    [dispatch],
+  );
+
+  // Interrupt an in-flight source optimization (Apple §3): invalidate the task
+  // so its in-flight dispatches (especially the fallback) are dropped, then
+  // clear the overlay state ourselves — the aborted task's finally is gated by
+  // isCurrent() and won't do it.
+  const stopOptimize = useCallback(() => {
+    invalidateOptimize();
+    dispatch({
+      type: 'patch',
+      payload: { isOptimizing: false, optimizeComplete: true, searchProgress: null, sourceLoading: false },
+    });
+  }, [invalidateOptimize, dispatch]);
+
   // 是否有下一集（供「下一集」按钮的禁用态使用）
   const hasNextEpisode = useMemo(() => {
     const eps = state.episodes;
@@ -149,6 +181,7 @@ export function usePlayController() {
     currentTime: state.currentTime,
     detail: state.detail,
     episodePage: state.episodePage,
+    episodeSwitching: state.episodeSwitching ?? false,
     episodes: state.episodes,
     episodesPerPage: EPISODES_PER_PAGE,
     handleEpisodeClick,
@@ -163,13 +196,13 @@ export function usePlayController() {
     optimizeComplete: state.optimizeComplete,
     playUrl: state.playUrl,
     searchProgress: state.searchProgress,
-    setActiveTab: (tab: 'episodes' | 'sources') =>
-      dispatch({ type: 'patch', payload: { activeTab: tab } }),
-    setEpisodePage: (page: number) => dispatch({ type: 'patch', payload: { episodePage: page } }),
+    setActiveTab,
+    setEpisodePage,
     sourceListRef,
     sourceLoading: state.sourceLoading,
     sourceSwitching: state.sourceSwitching,
     sources: state.sources,
+    stopOptimize,
     switchStartsFromZero: state.switchStartsFromZero,
     watchedEpisodes,
     currentSource: state.currentSource,

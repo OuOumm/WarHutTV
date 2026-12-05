@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { processImageUrl, buildDoubanSrcSet } from '../../utils/image';
 import { SourceStatusBadge } from './SourceStatusBadge';
 import { sortSourcesBySpeed } from './playUtils';
@@ -11,7 +12,10 @@ interface SourcePanelProps extends SourcePanelState {
   watchedEpisodes: string[];
 }
 
-export function SourcePanel({
+// memo：播放进度每 500ms 更新 currentTime 会重绘整个 Play 页面，
+// 但分集列表（最多 50 个按钮）与换源列表只依赖下面的 props。
+// 用浅比较挡掉无关重绘，避免 2Hz 的全量 DOM diff。
+export const SourcePanel = memo(function SourcePanel({
   activeTab,
   currentDetail,
   currentEpisode,
@@ -78,7 +82,7 @@ export function SourcePanel({
       </div>
     </div>
   );
-}
+});
 
 interface SourceListProps {
   currentDetailName: string;

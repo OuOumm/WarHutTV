@@ -3,8 +3,7 @@ import type { Favorite } from './db';
 import type { VideoItem } from '../types';
 
 /**
- * Lightweight pub/sub so any mounted card can react to favorites changes made
- * elsewhere (e.g. toggling on another card or page) without polling.
+ * 轻量发布订阅：让任何已挂载的卡片都能在其他位置（例如另一张卡片或页面切换收藏）发生变化时即时响应，无需轮询。
  */
 const favoritesListeners = new Set<() => void>();
 export function subscribeFavorites(fn: () => void): () => void {
@@ -18,11 +17,10 @@ function emitFavoritesChanged() {
 }
 
 /**
- * Normalize the favorite key. Video sources are inconsistent: API lists return
- * `vod_id` as a number, while the play route stores it as a string (the URL
- * param). Dexie's `.equals()` is type-strict, so a number 42 and string "42"
- * never match — which made already-favorited items on the History page show an
- * empty heart. We always store and compare the string form to fix that.
+ * 统一收藏键的格式。各视频源数据不一致：API 列表里的 `vod_id` 是数字，
+ * 而播放路由存的是字符串（URL 参数）。Dexie 的 `.equals()` 严格区分类型，
+ * 数字 42 和字符串 "42" 永不相等——这曾导致历史页里已收藏的影片显示为空心。
+ * 这里统一用字符串形式存储和比较来修复该问题。
  */
 function normId(id: string | number): string {
   return String(id);
@@ -31,15 +29,21 @@ function normId(id: string | number): string {
 export const favoritesStore = {
   async add(video: VideoItem): Promise<void> {
     const id = normId(video.vod_id);
-    const exists = await db.favorites.where('vod_id').equals(id).first();
-    if (!exists) {
-      await db.favorites.add({
-        ...video,
-        vod_id: id,
-        addedAt: Date.now(),
-      });
-      emitFavoritesChanged();
-    }
+    // vod_id 不是唯一索引，把存在性检查和写入放进同一个读写事务，避免快速双击产生重复收藏
+    let added = false;
+    await db.transaction('rw', db.favorites, async () => {
+      const exists = await db.favorites.where('vod_id').equals(id).first();
+      if (!exists) {
+        await db.favorites.add({
+          ...video,
+          vod_id: id,
+          addedAt: Date.now(),
+        });
+        added = true;
+      }
+    });
+    // 通知放在事务外：事务提交后再 emit，避免监听器读到未提交的数据
+    if (added) emitFavoritesChanged();
   },
 
   async remove(vodId: string | number): Promise<void> {
@@ -62,7 +66,7 @@ export const favoritesStore = {
   async isFavorite(vodId: string | number): Promise<boolean> {
     const id = normId(vodId);
     if (await db.favorites.where('vod_id').equals(id).first()) return true;
-    // Fallback for legacy records stored before vod_id was normalized to string.
+    // 兼容早期在 vod_id 统一为字符串之前写入的旧记录。
     if (id !== vodId) {
       return !!(await db.favorites.where('vod_id').equals(vodId).first());
     }

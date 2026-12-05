@@ -91,6 +91,10 @@ const Player = ({ url, title, currentTime, startFromZero, onTimeUpdate, onFlush,
   const seekDoneRef = useRef(false);
   const seekTimeRef = useRef(0);
   const onTimeUpdateRef = useRef(onTimeUpdate);
+  // 上次已上报的 (time, duration)：用于 500ms tick 去重，避免暂停/缓冲期间
+  // 相同进度仍触发全局 reducer 更新与整页重绘。
+  const lastReportedTimeRef = useRef<number>(-1);
+  const lastReportedDurationRef = useRef<number | undefined>(undefined);
   // 持有最新 onFlush，避免为 flush 重建事件监听
   const onFlushRef = useRef(onFlush);
   // 持有最新 onError：致命错误回调在播放器创建时绑定，用 ref 读取最新实现
@@ -273,10 +277,15 @@ const Player = ({ url, title, currentTime, startFromZero, onTimeUpdate, onFlush,
       // 否则会覆盖续播定位（seekTimeRef 被置 0 导致 loadedmetadata 时不 seek）
       if (hasPlayed && !seekingRef.current && art.video && onTimeUpdateRef.current) {
         const dur = art.video.duration;
-        onTimeUpdateRef.current(
-          art.video.currentTime,
-          dur && Number.isFinite(dur) ? dur : undefined,
-        );
+        const time = art.video.currentTime;
+        const duration = dur && Number.isFinite(dur) ? dur : undefined;
+        // 播放暂停 / 缓冲时 currentTime 与 duration 会连续多个 tick 保持不变。
+        // 直接 dispatch 会让整页以 2Hz 空转重绘（分集按钮最多 50 个），
+        // 这里做去重：值没变就跳过，配合 SourcePanel/VideoInfo 的 memo 彻底消除无意义渲染。
+        if (time === lastReportedTimeRef.current && duration === lastReportedDurationRef.current) return;
+        lastReportedTimeRef.current = time;
+        lastReportedDurationRef.current = duration;
+        onTimeUpdateRef.current(time, duration);
       }
     }, 500);
 
@@ -391,8 +400,11 @@ const Player = ({ url, title, currentTime, startFromZero, onTimeUpdate, onFlush,
       ? 0
       : resolveSwitchSeekTarget(seekTimeRef.current, art.video ? art.video.currentTime : 0);
 
-    // 重置进度恢复标记。
+    // 重置进度恢复标记与进度去重缓存：新视频起始时间可能恰好等于旧视频末值，
+    // 若不重置会被去重误判为「未变化」而漏报首帧进度。
     seekDoneRef.current = false;
+    lastReportedTimeRef.current = -1;
+    lastReportedDurationRef.current = undefined;
 
     if (isEpisodeSwitch) {
       // 切集：新集从 0 开始。过渡期间旧视频仍停在上一集进度 T，若此刻回写会把 T 误写成

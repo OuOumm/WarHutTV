@@ -107,7 +107,7 @@ const Sidebar = ({ collapsed, onToggle }: SidebarProps) => {
           the sidebar floats over the always-animating body background, and a
           heavy blur here means re-blurring every frame while that background
           repaints. md keeps the glass look at a fraction of the compositing cost. */}
-      <div className="absolute inset-0 bg-glass backdrop-blur-md border-r border-glass-border/80" />
+      <div className="absolute inset-0 nav-chrome border-r border-glass-border/80" />
 
       {/* Subtle ambient glow */}
       <div
@@ -149,8 +149,13 @@ const Sidebar = ({ collapsed, onToggle }: SidebarProps) => {
           )}
           <button
             onClick={onToggle}
-            className={`absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-7 h-7 rounded-lg text-muted/70 hover:text-text hover:bg-white/[0.05] transition-all duration-200 ${
-              collapsed ? 'left-1/2 -translate-x-1/2' : 'right-3'
+            className={`touch-target absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-7 h-7 rounded-lg text-muted/70 hover:text-text hover:bg-white/[0.05] transition-all duration-200 ${
+              collapsed
+                ? // Collapsed: the button sits on top of the logo, so a
+                  // permanently visible arrow just smears over it. Stay fully
+                  // transparent until hovered (or keyboard-focused).
+                  'left-1/2 -translate-x-1/2 opacity-0 hover:opacity-100 focus-visible:opacity-100'
+                : 'right-3'
             }`}
             aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
           >

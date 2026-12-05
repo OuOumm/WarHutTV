@@ -43,19 +43,35 @@ export const themes = themesData as Theme[];
 // localStorage key
 const THEME_KEY = 'warhut-theme';
 
-// 获取当前主题
+// 默认主题 — themes 来自构建期静态 JSON，正常情况下恒非空；但保持一个
+// 明确的回退路径，避免任何数据异常时在 App 模块顶层（applyTheme(getCurrentTheme())）
+// 抛错导致 React 根节点永不挂载。
+const DEFAULT_THEME_ID = 'crimson-cinema';
+
+// 获取当前主题。localStorage 在隐私严格模式 / 禁用存储的浏览器里会在
+// getItem 时抛 SecurityError；此处 Failed-safe：读不到就用默认主题，绝不
+// 让启动路径崩溃（对比 searchCache.ts 的 storage() 守卫模式）。
 export function getCurrentTheme(): Theme {
-  const saved = localStorage.getItem(THEME_KEY);
-  if (saved) {
-    const found = themes.find(t => t.id === saved);
-    if (found) return found;
+  const fallback = themes.find(t => t.id === DEFAULT_THEME_ID) ?? themes[0];
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved) {
+      const found = themes.find(t => t.id === saved);
+      if (found) return found;
+    }
+  } catch {
+    // Storage unavailable — fall through to the default theme.
   }
-  return themes.find(t => t.id === 'crimson-cinema') || themes[0];
+  return fallback;
 }
 
-// 保存主题
+// 保存主题。写入失败（隐私模式 / 配额）不应影响已应用的视觉主题。
 export function saveTheme(themeId: string): void {
-  localStorage.setItem(THEME_KEY, themeId);
+  try {
+    localStorage.setItem(THEME_KEY, themeId);
+  } catch {
+    console.warn('[theme] failed to persist theme choice', themeId);
+  }
 }
 
 // 应用主题到 CSS 变量
@@ -66,9 +82,34 @@ function hexToRgb(hex: string): string {
   return `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`;
 }
 
-export function applyTheme(theme: Theme): void {
+/**
+ * Temporarily enables colour transitions on the root while a theme is swapped.
+ *
+ * CSS custom-property changes are instantaneous, so switching themes used to be
+ * a hard brightness jump (e.g. deep crimson -> light ice blue). We can't animate
+ * the variables themselves, but we CAN animate the concrete properties that
+ * consume them. Adding this class for one frame window lets `background-color`,
+ * `color` and `border-color` ease between palettes; it is removed afterwards so
+ * it never sits on the root permanently (a standing `transition` on every
+ * element would be a jank source). `prefers-reduced-motion` is handled by the
+ * global override in index.css.
+ */
+const THEME_TRANSITION_MS = 280;
+const THEME_TRANSITION_CLASS = 'theme-transitioning';
+let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function applyTheme(theme: Theme, animate: boolean = false): void {
   const root = document.documentElement;
   const { colors, visual } = theme;
+
+  if (animate) {
+    if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
+    root.classList.add(THEME_TRANSITION_CLASS);
+    themeTransitionTimer = setTimeout(() => {
+      root.classList.remove(THEME_TRANSITION_CLASS);
+      themeTransitionTimer = null;
+    }, THEME_TRANSITION_MS);
+  }
   
   // 颜色变量
   root.style.setProperty('--color-deep', colors.deep);
