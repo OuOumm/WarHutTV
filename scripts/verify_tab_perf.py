@@ -20,11 +20,17 @@ with sync_playwright() as p:
     page.fill("#password-input", "warhut")
     page.click("button[type=submit]")
     page.wait_for_function("() => !window.location.pathname.startsWith('/login')", timeout=20000)
-    page.wait_for_timeout(1800)
     d = page.locator("div[role=dialog]")
     if d.count() > 0:
         d.locator("button").last.click()
         page.wait_for_function("() => !document.querySelector('div[role=dialog]')", timeout=3000)
+    # Wait for real content (not just the skeleton) before sampling DOM counts —
+    # otherwise a slow upstream makes the home panel look "unmounted" at ~300
+    # nodes and the test false-fails. Falls back after 8s for empty accounts.
+    try:
+        page.wait_for_selector("main .card-base", timeout=8000)
+    except Exception:
+        pass
     page.wait_for_timeout(1000)  # let the first entrance finish + entrance-done land
 
     home_btn = page.locator("button:visible", has_text="首页").first

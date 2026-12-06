@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../store/auth';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useDropdownPresence } from '../hooks/useDropdownPresence';
+import ToggleSwitch from './ToggleSwitch';
 
 interface Settings {
   /** Which third-party CDN rewrites 豆瓣 poster URLs. API data goes through our backend. */
@@ -113,21 +114,11 @@ export default function UserMenu() {
                 <h4 className="text-sm text-text">默认聚合搜索</h4>
                 <p className="text-xs text-muted/80">搜索时按标题和年份聚合</p>
               </div>
-              <button
-                onClick={() => update({ defaultAggregate: !settings.defaultAggregate })}
-                className={`touch-target relative w-9 h-5 rounded-full transition-all duration-200 flex-shrink-0 active:scale-95 ${
-                  settings.defaultAggregate
-                    ? 'bg-primary shadow-sm shadow-primary/20'
-                    : 'bg-white/10 hover:bg-white/20'
-                }`}
-                role="switch"
-                aria-checked={settings.defaultAggregate}
-                aria-label="默认聚合搜索"
-              >
-                <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow-sm transition-all duration-200 ${
-                  settings.defaultAggregate ? 'translate-x-4' : 'translate-x-0'
-                }`} />
-              </button>
+              <ToggleSwitch
+                checked={settings.defaultAggregate}
+                onChange={(v) => update({ defaultAggregate: v })}
+                label="默认聚合搜索"
+              />
             </div>
           </div>
 

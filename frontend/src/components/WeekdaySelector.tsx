@@ -1,3 +1,5 @@
+import SegmentedControl from './SegmentedControl';
+
 interface WeekdaySelectorProps {
   value: string;
   onChange: (weekday: string) => void;
@@ -20,39 +22,20 @@ export const getTodayWeekday = (): string => {
   return weekdayMap[new Date().getDay()];
 };
 
-const WeekdaySelector = ({ value, onChange, className = '' }: WeekdaySelectorProps) => {
-  const activeIndex = weekdays.findIndex((w) => w.value === value);
-  const count = weekdays.length;
-
-  return (
-    <div className={`relative inline-flex items-center bg-surface rounded-lg p-1 ${className}`}>
-      {/* Sliding indicator — CSS-only positioning via percentages */}
-      <div
-        className="absolute top-1 bottom-1 bg-card rounded-md shadow-sm transition-all duration-200"
-        style={{
-          width: `calc(${100 / count}% - 2px)`,
-          left: `calc(${(activeIndex / count) * 100}% + 1px)`,
-          pointerEvents: 'none',
-        }}
-      />
-      {weekdays.map((weekday) => {
-        const isActive = value === weekday.value;
-        return (
-          <button
-            key={weekday.value}
-            onClick={() => onChange(weekday.value)}
-            className={`relative z-10 flex-1 px-3 py-1.5 text-sm whitespace-nowrap transition-colors duration-200 ${
-              isActive
-                ? 'text-primary font-medium'
-                : 'text-muted hover:text-text'
-            }`}
-          >
-            {weekday.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-};
+/**
+ * Backwards-compatible name for the card variant of SegmentedControl. The
+ * shared "pick one of N with a sliding indicator" behaviour now lives in one
+ * component; this wrapper only supplies the weekday options and skin.
+ */
+const WeekdaySelector = ({ value, onChange, className = '' }: WeekdaySelectorProps) => (
+  <SegmentedControl
+    options={weekdays}
+    active={value}
+    onChange={onChange}
+    className={className}
+    variant="card"
+    ariaLabel="选择星期"
+  />
+);
 
 export default WeekdaySelector;

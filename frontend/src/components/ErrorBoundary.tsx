@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import PrimaryButton from './PrimaryButton';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -63,12 +64,7 @@ function ErrorFallback({ message, onReload }: { message: string; onReload: () =>
           >
             返回首页
           </button>
-          <button
-            onClick={onReload}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-deep transition-opacity hover:opacity-90"
-          >
-            重新加载
-          </button>
+          <PrimaryButton onClick={onReload}>重新加载</PrimaryButton>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { SourcePanel } from './play/SourcePanel';
 import { usePlayController } from './play/usePlayController';
 import { VideoInfo } from './play/VideoInfo';
 import { useToast } from '../components/ToastProvider';
+import PrimaryButton from '../components/PrimaryButton';
 
 const Play = () => {
   const controller = usePlayController();
@@ -58,13 +59,12 @@ const Play = () => {
         <p className="mt-4 text-sm text-muted text-center">
           该片源暂时不可用，可能已被移除或链接失效。
         </p>
-        <button
-          type="button"
+        <PrimaryButton
           onClick={handleBack}
-          className="mt-4 px-4 py-2 rounded-lg text-sm font-medium bg-primary text-deep hover:bg-primary-glow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="mt-4 hover:opacity-100 hover:bg-primary-glow focus-visible:ring-2 focus-visible:ring-primary"
         >
           {searchKeyword ? '返回搜索结果' : '返回首页'}
-        </button>
+        </PrimaryButton>
       </div>
     );
   }

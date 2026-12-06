@@ -415,7 +415,7 @@ const Search = () => {
   }, [filteredResults, sort, aggregatedResults]);
 
   return (
-    <PageContainer className="mb-10">
+    <PageContainer className="mb-10 page-enter">
       <div className="mb-8">
         <div className="max-w-2xl mx-auto">
           <SearchBar />

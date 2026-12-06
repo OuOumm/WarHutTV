@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { VideoDetail } from '../../types';
 import type { SourceItem } from './types';
 import { cleanVodContent } from '../../utils/text';
+import PrimaryButton from '../../components/PrimaryButton';
 
 interface VideoInfoProps {
   currentDetail: VideoDetail;
@@ -64,12 +65,9 @@ export const VideoInfo = memo(function VideoInfo({
               {vodContent}
               {site && /^\d+$/.test(site) && (
                 <div className="mt-4">
-                  <button
-                    onClick={onClearInvalidHistory}
-                    className="px-4 py-2 bg-primary text-deep rounded-lg hover:opacity-90 transition-opacity"
-                  >
+                  <PrimaryButton onClick={onClearInvalidHistory}>
                     清空历史记录并返回首页
-                  </button>
+                  </PrimaryButton>
                 </div>
               )}
             </div>

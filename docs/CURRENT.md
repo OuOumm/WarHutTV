@@ -58,3 +58,25 @@
 - **分集解析只在前端**（见 `docs/adr/0001-frontend-parses-episodes.md`）；服务端不解析、不返回 `episodes`、不提供 `/api/play`（已于本次优化删除）。
 - **图片走 CDN 直连**，不引入后端图片代理。
 - **配置不热重载**，改配置需重启；`PASSWORD` / `JWT_SECRET` 环境变量优先于文件。
+- **用户数据只存客户端**（收藏 / 历史 / 已看集数 / 搜索历史 / 主题），后端无用户状态；跨端同步明确不做（见 `docs/adr/0002-client-only-user-data.md`）。
+
+## UI 一致性收敛（2026-12-06 grilling 结论）
+
+架构 grilling 确认目标场景为「自托管 + 单设备 + 反代/TLS + 改配置重启」，架构本身合适，不做结构性改动。UI 侧按「一致性 / 完成度」维度审查，收敛边界定为 **A 档：只修肉眼可见的断裂，保留主题个性**。
+
+客观不一致清单与处置：
+
+| 问题 | 证据 | 处置 |
+|---|---|---|
+| 页面入场动画只用一半 | Home/SpeedTest 用 `page-enter`，Douban/Search 不用 | ✅ 统一：4 页都用 `page-enter` |
+| 骨架屏配色两套 | Home `bg-surface`，Douban `bg-card` | ✅ 统一到 `bg-surface` |
+| 主按钮样式内联约 8 处 | Home 重试 / Play 返回 / VideoInfo / ErrorBoundary / Login 等手写同一套 `bg-primary text-deep rounded-lg` | ✅ 抽 `PrimaryButton` 组件替换同款 |
+| 开关 / 指示器三套实现 | CapsuleSwitch / WeekdaySelector / SettingsPanel 手写 switch | ✅ 抽统一 Switch 组件 |
+| 圆角 6 档混用（full 55 / lg 25 / xl 23 / md 7 / 2xl 5 / 3xl 1） | 各处手写 | ❌ 保留：不同层级本就该不同圆角 |
+| 动画时长 6 档（200/300/350/400/500/700） | 各处手写，`duration-350`/`400` 在 Tailwind v4 均有效 | ❌ 保留：不同交互节奏需要不同时长 |
+| 6 套主题各自改材质（glass blur 16/20/24px） | index.css | ❌ 保留：主题材质差异是产品特色，不是债务 |
+
+落地：新增 `components/SegmentedControl.tsx`（CapsuleSwitch / WeekdaySelector 收敛为同一行为的两个 skin，旧组件保留为薄包装，role=radio + aria-checked）、`components/ToggleSwitch.tsx`（SettingsPanel 布尔开关）、`components/PrimaryButton.tsx`（替换 Home/Play/VideoInfo/ErrorBoundary 四处同款主按钮；Login 大按钮语义不同保持独立）。端到端验证见 `scripts/verify_consistency.py`。
+**实测修复的回归**：收敛时 card 变体指示器误用了实心红 `bg-primary`，与选中文字 `text-primary` 同色 → 选中项变成"红块里看不见字"（原版是 `bg-card` 暗底），已改回；同时指示器从改 `left`（每帧 reflow、切换卡顿）改为 `transform: translateX`（GPU 合成）+ `will-change-transform`。端到端验证见 `scripts/verify_weekday_selector.py`（文字/背景对比、位置跟随、动画属性）。
+
+**切换星期图片重复加载（实测并修复）**：每次切换星期都会销毁重建 `<img>`，而番剧图片代理 `cdn.404888.xyz` 是 **301 跳转链**（→ 原图），重建后浏览器重新发起请求 —— 实测切回已看过的星期仍触发 13/13 次重复请求，这是"卡"的真实来源（点击到画面更新本就只有 12.5ms，非 React 性能问题）。修复：`bangumiData` 就绪后预加载**相邻两天**（±1）的海报到浏览器 HTTP 缓存，切回时命中内存/磁盘缓存。实测切回已看星期 **0 次请求**（原 13 次），代价是首次切换多预载一次相邻日（一次性）。验证见 `scripts/probe_image_cache.py`。

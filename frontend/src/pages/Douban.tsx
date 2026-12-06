@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
+import { useState, useEffect, useCallback, useRef, useLayoutEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import VideoCard from '../components/VideoCard';
 import PageContainer from '../components/PageContainer';
@@ -168,6 +168,68 @@ export default function DoubanPage() {
   const [primarySelection, setPrimarySelection] = useState(getDefaultPrimary);
   const [secondarySelection, setSecondarySelection] = useState(getDefaultSecondary);
   const [selectedWeekday, setSelectedWeekday] = useState(getTodayWeekday);
+  // loadData's daily branch reads the current weekday through a ref so the
+  // callback identity stays stable when the user switches days — otherwise
+  // every switch re-fires the [loadData] effect and rebuilds the whole list.
+  const weekdayRef = useRef(selectedWeekday);
+  useLayoutEffect(() => {
+    weekdayRef.current = selectedWeekday;
+  }, [selectedWeekday]);
+
+  // 每日放送：一次性预计算全部 7 天的条目（只在 bangumiData 变化时重算），
+  // 每天的数组是稳定引用。切换星期时 displayData 只是从缓存里换一个引用，
+  // 每张 VideoCard 拿到的 douban 对象引用不变 → memo 直接跳过渲染，
+  // 只有指示器那个元素在动，不会有 25 张卡片的 props 变更与重绘。
+  const isDailyAnime = type === 'anime' && primarySelection === '每日放送';
+  const weeklyData = useMemo(() => {
+    const byDay = new Map<string, DoubanItem[]>();
+    for (const day of bangumiData) {
+      byDay.set(
+        day.weekday.en,
+        day.items.map((item) => ({
+          id: String(item.id),
+          title: item.name_cn || item.name,
+          poster: item.images?.large || item.images?.common || item.images?.medium || '',
+          rate: item.rating?.score ? item.rating.score.toFixed(1) : '',
+          year: item.air_date?.split('-')?.[0] || '',
+        })),
+      );
+    }
+    return byDay;
+  }, [bangumiData]);
+  const EMPTY_DAY = useMemo(() => [] as DoubanItem[], []);
+  const displayData: DoubanItem[] = isDailyAnime
+    ? (weeklyData.get(selectedWeekday) ?? EMPTY_DAY)
+    : data;
+
+  // 预热相邻星期的海报。每次切天都会销毁并重建 <img>，而图片代理是 301
+  // 跳转链（cdn.404888.xyz -> 原图），重建后浏览器仍会重新发起请求 ——
+  // 这就是"每次切换图片都重新加载"的来源。提前把相邻两天的图片塞进内存
+  // 缓存，切换时就能直接命中，不再走网络。只预热 ±1 天，避免一次拉 90 张。
+  useEffect(() => {
+    if (!isDailyAnime || weeklyData.size === 0) return;
+    const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const idx = order.indexOf(selectedWeekday);
+    if (idx < 0) return;
+    const neighbours = [
+      order[(idx + 1) % 7],
+      order[(idx + 6) % 7],
+    ];
+    const urls: string[] = [];
+    for (const day of neighbours) {
+      for (const item of weeklyData.get(day) ?? []) {
+        if (item.poster) urls.push(item.poster);
+      }
+    }
+    // Keep strong refs only long enough to start the fetches; the decoded
+    // result lands in the browser's HTTP cache, which is what later switches
+    // hit. No explicit teardown — clearing src would abort in-flight loads.
+    void urls.map((u) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = u;
+    });
+  }, [isDailyAnime, weeklyData, selectedWeekday]);
 
   // type 变化时重置选择器
   useEffect(() => {
@@ -206,7 +268,7 @@ export default function DoubanPage() {
       setLoadError(false);
       try {
         const calendar = bangumiData.length > 0 ? bangumiData : await getBangumiCalendar();
-        const weekdayData = calendar.find((item) => item.weekday.en === selectedWeekday);
+        const weekdayData = calendar.find((item) => item.weekday.en === weekdayRef.current);
         const items = weekdayData?.items || [];
         const list: DoubanItem[] = items.map((item) => ({
           id: String(item.id),
@@ -275,19 +337,15 @@ export default function DoubanPage() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [type, primarySelection, secondarySelection, selectedWeekday, bangumiData]);
+  }, [type, primarySelection, secondarySelection, bangumiData]);
 
   useEffect(() => {
     loadData(0, true);
   }, [loadData]);
 
-  // 每日放送切换星期时重新渲染（基于已有 bangumiData，无需新网络请求）
-  useEffect(() => {
-    if (type === 'anime' && primarySelection === '每日放送' && bangumiData.length > 0) {
-      loadData(0, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedWeekday]);
+  // 注意：切换星期不再触发 loadData。displayData 已通过 useMemo 从
+  // bangumiData + selectedWeekday 直接派生，切换只重算 10 条数据并复用
+  // 卡片 DOM，没有 setLoading / 骨架 / 25 卡重建，因此不会卡顿。
 
   useEffect(() => {
     if (!hasMore || loadingMore || loading) return;
@@ -352,7 +410,7 @@ export default function DoubanPage() {
   const showSecondarySelector = type !== 'anime' || primarySelection !== '每日放送';
 
   return (
-    <PageContainer>
+    <PageContainer className="page-enter">
       {/* Title */}
       <div className="mb-6 sm:mb-8 space-y-4 sm:space-y-6">
         <div>
@@ -395,8 +453,8 @@ export default function DoubanPage() {
           <VideoGrid variant="search">
             {Array.from({ length: 25 }).map((_, i) => (
               <div key={i}>
-                <div className="aspect-[2/3] bg-card rounded-lg animate-pulse" />
-                <div className="mt-2 h-4 bg-card rounded animate-pulse" />
+                <div className="aspect-[2/3] bg-surface rounded-lg animate-pulse" />
+                <div className="mt-2 h-4 bg-surface rounded animate-pulse" />
               </div>
             ))}
           </VideoGrid>
@@ -405,7 +463,7 @@ export default function DoubanPage() {
             className="gap-y-8"
             style={{ display: 'grid', gridTemplateColumns: AUTO_FILL_GRID, columnGap: CARD_COLUMN_GAP }}
           >
-            {data.map((item, i) => (
+            {displayData.map((item, i) => (
               <div key={item.id} className="w-full">
                 <VideoCard douban={item} from="douban" eager={i < eagerCount} />
               </div>

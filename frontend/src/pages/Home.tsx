@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback, useContext, memo } from 'react';
 import { Link } from 'react-router-dom';
 import VideoCard from '../components/VideoCard';
+import PrimaryButton from '../components/PrimaryButton';
 import ScrollableRow from '../components/ScrollableRow';
 import PageContainer from '../components/PageContainer';
 import VideoGrid from '../components/VideoGrid';
@@ -372,10 +373,10 @@ const Home = () => {
                   </div>
                   <p className="text-lg text-text/80">内容加载失败</p>
                   <p className="mt-2 text-sm">网络似乎有问题，请稍后重试</p>
-                  <button
+                  <PrimaryButton
                     onClick={() => { setLoadFailed(false); void refreshData(); }}
-                    className="touch-target mt-4 px-5 py-2 rounded-lg bg-primary text-deep text-sm font-medium hover:opacity-90"
-                  >重试</button>
+                    className="touch-target mt-4 px-5"
+                  >重试</PrimaryButton>
                 </div>
               )}
               {!loading && !loadFailed && hotMovies.length === 0 && hotTvShows.length === 0 && (
